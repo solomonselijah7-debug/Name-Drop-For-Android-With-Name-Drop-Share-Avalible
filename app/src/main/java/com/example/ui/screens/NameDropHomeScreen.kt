@@ -118,7 +118,7 @@ fun NameDropHomeScreen(
             }
 
             Text(
-                text = "Name Drop",
+                text = "NameDrop",
                 style = MaterialTheme.typography.displayLarge,
                 color = ios.labelPrimary
             )
@@ -152,7 +152,7 @@ fun NameDropHomeScreen(
                                 color = ios.labelPrimary
                             )
                             Text(
-                                text = "Name Drop cannot detect nearby phones until Bluetooth and Location are active.",
+                                text = "NameDrop cannot detect nearby phones until Bluetooth and Location are active.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = ios.labelSecondary
                             )
@@ -171,8 +171,8 @@ fun NameDropHomeScreen(
                 }
             }
 
-            // Master Start / Stop Card + Live RSSI Signal Meter
-            IosGroupedSection(header = "Bluetooth Proximity") {
+            // 1. Top Toggle: NameDrop Share (ready in background automatically)
+            IosGroupedSection(header = "NameDrop Share") {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -186,18 +186,19 @@ fun NameDropHomeScreen(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (bleState.isNameDropEnabled) "Name Drop is On" else "Start Name Drop",
+                            text = if (bleState.isNameDropEnabled) "NameDrop Share On" else "NameDrop Share Off",
                             style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
                             color = ios.labelPrimary
                         )
                         Text(
                             text = when {
                                 bleState.isNameDropEnabled && readiness.canDrawOverlays ->
-                                    "Background overlay active • Triggers even when closed"
+                                    "Ready in background for Gallery & nearby drops"
                                 bleState.isNameDropEnabled ->
-                                    "Background service active • Grant Overlay for auto pop-up"
+                                    "Background ready • Allow Display Over Other Apps for popups"
                                 else ->
-                                    "Turn on to swap Contact Posters via BLE"
+                                    "Turn on to keep NameDrop Share ready automatically"
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = ios.labelSecondary
@@ -209,7 +210,44 @@ fun NameDropHomeScreen(
                         testTag = "namedrop_master_switch"
                     )
                 }
-                IosHairlineDivider()
+            }
+
+            // 2. Live Preview of the user's Contact Card directly below the top toggle
+            ContactPosterCard(
+                contact = myCard,
+                headerLabel = "Contact Card",
+                glowTheme = activeGlowTheme,
+                onPortraitClick = onCustomizeCard
+            )
+
+            // 3. Edit button placed right below the Contact Card
+            Button(
+                onClick = onCustomizeCard,
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = ios.blue,
+                    contentColor = Color.White
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .testTag("customize_contact_row")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Edit,
+                    contentDescription = "Edit Contact Card",
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Edit",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            // Live Bluetooth Signal Meter & Controls
+            IosGroupedSection(header = "Bluetooth Proximity") {
                 LiveRssiSignalMeter(
                     nearestDeviceName = bleState.nearestDeviceName,
                     nearestRssi = bleState.nearestRssi,
@@ -233,13 +271,17 @@ fun NameDropHomeScreen(
                 ) {
                     TextButton(
                         onClick = onRestartBluetoothScan,
-                        modifier = Modifier.testTag("home_refresh_ble_scan_button")
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("home_refresh_ble_scan_button")
                     ) {
                         Text("Refresh Scan", color = ios.blue)
                     }
                     TextButton(
                         onClick = onOpenBluetoothSettings,
-                        modifier = Modifier.testTag("home_bluetooth_settings_button")
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("home_bluetooth_settings_button")
                     ) {
                         Text(
                             text = if (bleState.bondedDeviceCount > 0) {
@@ -273,40 +315,21 @@ fun NameDropHomeScreen(
                             color = ios.labelPrimary
                         )
                         Text(
-                            text = "2. Wait for the star, waves & sweep + chime, then tap Share or Receive Only.",
+                            text = "2. Both tap Share to swap Contact Cards, or Share + Receive Only for one-way drop.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = ios.labelSecondary
                         )
                         TextButton(
                             onClick = onQuickTestSweep,
-                            modifier = Modifier.testTag("home_preview_sweep_button")
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("home_preview_sweep_button")
                         ) {
                             Text("Preview Sweep Animation", color = ios.blue)
                         }
                     }
                 }
             }
-
-            // My Contact Poster Card
-            IosGroupedSection(header = "Your Contact Poster & Profile") {
-                IosActionRow(
-                    title = "Customize Profile & Background",
-                    subtitle = "${myCard.displayName.ifBlank { "Set your name" }} • ${myCard.phoneNumber.ifBlank { "Add number" }}",
-                    icon = Icons.Rounded.Edit,
-                    badgeColor = ios.blue,
-                    trailingText = "Edit",
-                    trailingStatusColor = ios.blue,
-                    testTag = "customize_contact_row",
-                    onClick = onCustomizeCard
-                )
-            }
-
-            ContactPosterCard(
-                contact = myCard,
-                headerLabel = "My Contact Poster",
-                glowTheme = activeGlowTheme,
-                onPortraitClick = onCustomizeCard
-            )
 
             IosGroupedSection(
                 header = "Saved Contacts (${savedContacts.size})",

@@ -124,18 +124,18 @@ fun NameDropShareScreen(
             Spacer(modifier = Modifier.height(6.dp))
 
             Text(
-                text = "Name Drop Share",
+                text = "NameDrop Share",
                 style = MaterialTheme.typography.displayLarge,
                 color = ios.labelPrimary
             )
 
             Text(
-                text = "Pure-BLE sharing for photos, videos, and contacts. Tap Receive to listen or Share to send when two phones meet.",
+                text = "NameDrop Share stays ready in the background for photos and videos from Gallery or apps. Requires receiver Accept before transferring.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = ios.labelSecondary
             )
 
-            IosGroupedSection(header = "Sharing Hub") {
+            IosGroupedSection(header = "Background Readiness") {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -153,15 +153,15 @@ fun NameDropShareScreen(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Enable Sharing",
+                                text = "NameDrop Share Ready",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = ios.labelPrimary
                             )
                             Text(
                                 text = if (isShareEnabled) {
-                                    "Active • Ready to send & receive photos/videos"
+                                    "Ready in background • Share from Gallery anytime"
                                 } else {
-                                    "Plays perimeter sweep & unlocks controls"
+                                    "Turn on for background Gallery & photo/video drops"
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = ios.labelSecondary
@@ -340,7 +340,8 @@ fun NameDropShareScreen(
                                 }
                             }
 
-                            val isShareBusy = transferState.phase == TransferPhase.SWEEPING ||
+                            val isShareBusy = transferState.phase == TransferPhase.WAITING_ACCEPTANCE ||
+                                transferState.phase == TransferPhase.SWEEPING ||
                                 transferState.phase == TransferPhase.TRANSFERRING
 
                             Button(
@@ -361,6 +362,7 @@ fun NameDropShareScreen(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = when {
+                                        transferState.phase == TransferPhase.WAITING_ACCEPTANCE -> "Waiting Accept..."
                                         transferState.phase == TransferPhase.HOLD_TO_SHARE -> "Hold Phones Together..."
                                         isShareBusy -> "Sharing..."
                                         isSelectedVideo -> "Share Video Nearby"
@@ -391,7 +393,11 @@ fun NameDropShareScreen(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = if (isShareBusy && transferState.isGroupShare) {
-                                        "Sharing with Group..."
+                                        if (transferState.phase == TransferPhase.WAITING_ACCEPTANCE) {
+                                            "Waiting for Group Accept..."
+                                        } else {
+                                            "Sharing with Group..."
+                                        }
                                     } else {
                                         "Start Step-by-Step Group Share"
                                     },

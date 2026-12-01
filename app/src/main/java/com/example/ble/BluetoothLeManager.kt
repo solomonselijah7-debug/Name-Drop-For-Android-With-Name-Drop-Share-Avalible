@@ -132,11 +132,19 @@ class BluetoothLeManager(private val context: Context) {
             }
     }
 
+    private data class TransferResponseData(
+        val accepted: Boolean,
+        val responderName: String,
+        val declineReason: String?,
+        val socketHost: String?,
+        val socketPort: Int
+    )
+
     private data class OutgoingTransferSession(
         val transferId: String,
         val targetAddress: String,
         val targetName: String,
-        val responseDeferred: CompletableDeferred<Triple<Boolean, String, String?>> = CompletableDeferred(),
+        val responseDeferred: CompletableDeferred<TransferResponseData> = CompletableDeferred(),
         val ackDeferred: CompletableDeferred<Pair<Boolean, String?>> = CompletableDeferred()
     )
 
@@ -996,11 +1004,14 @@ class BluetoothLeManager(private val context: Context) {
                     isNameDropPeer = true
                 )
             )
-            connectAndReadContact(
-                device = triggerTarget.device,
-                deviceName = triggerTarget.displayName,
-                rssi = triggerTarget.smoothedRssi
-            )
+            // Keep Contact Card auto-read strictly separate from Photo/Video Share mode
+            if (!_state.value.isShareEnabled || _state.value.isAwaitingMutualShare) {
+                connectAndReadContact(
+                    device = triggerTarget.device,
+                    deviceName = triggerTarget.displayName,
+                    rssi = triggerTarget.smoothedRssi
+                )
+            }
         }
     }
 
@@ -1192,7 +1203,13 @@ class BluetoothLeManager(private val context: Context) {
                 val session = activeOutgoingTransfers[tid] ?: return
                 val responder = decoded.senderName ?: friendlyName
                 session.responseDeferred.complete(
-                    Triple(decoded.accepted, responder, decoded.responseReason)
+                    TransferResponseData(
+                        accepted = decoded.accepted,
+                        responderName = responder,
+                        declineReason = decoded.responseReason,
+                        socketHost = decoded.socketHost,
+                        socketPort = decoded.socketPort
+                    )
                 )
             }
 
@@ -1547,7 +1564,9 @@ class BluetoothLeManager(private val context: Context) {
                 return
             }
 
-            val (accepted, responderName, declineReason) = response
+            val accepted = response.accepted
+            val responderName = response.responderName
+            val declineReason = response.declineReason
             if (!accepted) {
                 val reason = declineReason ?: "$responderName declined"
                 GeminiDiagnosticWatcher.onTransferHandshakeEvent(
@@ -1560,7 +1579,7 @@ class BluetoothLeManager(private val context: Context) {
                 return
             }
 
-            // Step 2: Receiver Accepted -> Transition to Sharing & stream media bytes
+            // Step 2: Receiver Accepted -> Transition to Sharing & try fast local TCP path first, BLE fallback second
             GeminiDiagnosticWatcher.onTransferHandshakeEvent(
                 context, "ACCEPTED", tid, responderName,
                 "Accepted by $responderName; streaming ${mediaBytes.size} bytes", _state.value
@@ -1576,6 +1595,31 @@ class BluetoothLeManager(private val context: Context) {
                 isGroupShare = isGroupShare,
                 transferId = tid
             )
+
+            val socketHost = response.socketHost
+            val socketPort = response.socketPort
+            if (!socketHost.isNullOrBlank() && socketPort > 0) {
+                val fastOk = LocalSocketTransferHelper.sendFrameOverSocket(
+                    host = socketHost,
+                    port = socketPort,
+                    frame = payload
+                ) { progress ->
+                    _events.tryEmit(BleEvent.TransferProgress(tid, progress))
+                }
+                if (fastOk) {
+                    GeminiDiagnosticWatcher.onTransferHandshakeEvent(
+                        context, "LOCAL_SOCKET_DELIVERED", tid, responderName,
+                        "Fast local Wi-Fi/Direct transfer verified by $responderName (${mediaBytes.size} bytes)",
+                        _state.value
+                    )
+                    GeminiDiagnosticWatcher.onHandshakeCompleted(true, null)
+                    activeOutgoingTransfers.remove(tid)
+                    runCatching { gatt.disconnect(); gatt.close() }
+                    _events.tryEmit(BleEvent.TransferCompleted(tid, true, responderName, null))
+                    return
+                }
+            }
+
             val dataChunks = BleChunkProtocol.chunkBytes(payload)
             for (idx in dataChunks.indices) {
                 val ack = CompletableDeferred<Boolean>()
@@ -1635,11 +1679,33 @@ class BluetoothLeManager(private val context: Context) {
         accepted: Boolean,
         responderName: String
     ) {
+        val endpoint = if (accepted) {
+            val addr = peerAddress ?: transferPeerDevices[transferId]?.address ?: "LOCAL-SOCKET"
+            LocalSocketTransferHelper.startReceiverServer(transferId) { frameBytes ->
+                val decoded = BleChunkProtocol.decodePayload(frameBytes)
+                val verified = decoded != null && decoded.verifiedSha256 && decoded.photoBytes != null
+                if (verified) {
+                    handleDecodedGattBytes(
+                        address = addr,
+                        deviceName = decoded?.senderName ?: "Nearby Phone",
+                        bytes = frameBytes,
+                        rssi = _state.value.smoothedRssi ?: _state.value.rssiThreshold
+                    )
+                }
+                verified
+            }
+        } else {
+            LocalSocketTransferHelper.stopReceiverServer(transferId)
+            null
+        }
+
         val frame = BleChunkProtocol.encodeTransferResponse(
             transferId = transferId,
             accepted = accepted,
             responderName = responderName,
-            reason = if (accepted) null else "$responderName declined"
+            reason = if (accepted) null else "$responderName declined",
+            socketHost = endpoint?.host,
+            socketPort = endpoint?.port ?: 0
         )
         scope.launch {
             sendControlFrameToPeer(transferId, peerAddress, frame)
@@ -1648,7 +1714,11 @@ class BluetoothLeManager(private val context: Context) {
                 stage = if (accepted) "RECEIVER_ACCEPTED" else "RECEIVER_DECLINED",
                 transferId = transferId,
                 targetName = responderName,
-                detail = "Sent TYPE_TRANSFER_RESPONSE(accepted=$accepted) back to sender",
+                detail = if (endpoint != null) {
+                    "Sent TYPE_TRANSFER_RESPONSE(accepted=$accepted, fastSocket=${endpoint.host}:${endpoint.port})"
+                } else {
+                    "Sent TYPE_TRANSFER_RESPONSE(accepted=$accepted, bleOnly=true)"
+                },
                 bleState = _state.value
             )
         }

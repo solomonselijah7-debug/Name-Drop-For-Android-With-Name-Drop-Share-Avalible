@@ -1,6 +1,6 @@
 {
-  "name": "Name Drop",
-  "description": "Bluetooth Low Energy contact card and photo sharing app with permissions-first readiness gate, audio-synced perimeter sweep, and Gemini daily updates.",
+  "name": "NameDrop",
+  "description": "Bluetooth Low Energy Contact Card, photo, and video sharing with NameDrop Share, real proximity & receiver acceptance handshake, and Gemini daily updates.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

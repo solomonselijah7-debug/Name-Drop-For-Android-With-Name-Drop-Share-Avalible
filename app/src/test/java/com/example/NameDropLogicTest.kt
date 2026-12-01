@@ -2,6 +2,8 @@ package com.example
 
 import com.example.ai.GeminiDiagnosticWatcher
 import com.example.ai.YearlyUpdateSchedule
+import com.example.ble.BleChunkProtocol
+import com.example.ble.BluetoothLeManager
 import com.example.data.ContactBookRepository
 import com.example.data.WhatsNewCatalog
 import com.example.model.BleProximityState
@@ -249,6 +251,15 @@ class NameDropLogicTest {
         assertEquals("Waiting...", FloatingShareOverlayCoordinator.resolveReceiveActionLabel(receiveWaiting))
         assertFalse(FloatingShareOverlayCoordinator.shouldAllowBackdropDismiss(receiveWaiting))
 
+        val awaitingAccept = armed.copy(
+            isAwaitingAcceptance = true,
+            targetDeviceName = "Pixel 8 (A1:B2)",
+            targetRssi = -43,
+            statusMessage = "Waiting for Pixel 8 (A1:B2) to accept..."
+        )
+        assertEquals("Waiting Accept...", FloatingShareOverlayCoordinator.resolveShareActionLabel(awaitingAccept))
+        assertFalse(FloatingShareOverlayCoordinator.shouldAllowBackdropDismiss(awaitingAccept))
+
         val unreadableError = FloatingShareOverlayCoordinator.buildUnreadableShareErrorState(
             message = "No readable photo or video received",
             peerLine = "Tap Open App or try sharing from Gallery again"
@@ -257,5 +268,58 @@ class NameDropLogicTest {
         assertTrue(unreadableError.isError)
         assertTrue(unreadableError.canOpenFullApp)
         assertEquals("Open App", FloatingShareOverlayCoordinator.resolveShareActionLabel(unreadableError))
+    }
+
+    @Test
+    fun `verified peer qualification rejects non-NameDrop BLE devices and far signals`() {
+        assertTrue(
+            BluetoothLeManager.isQualifiedSharePeer(
+                isNameDropPeer = true,
+                smoothedRssi = -44,
+                threshold = -48,
+                ageMs = 1200L
+            )
+        )
+        assertFalse(
+            BluetoothLeManager.isQualifiedSharePeer(
+                isNameDropPeer = false,
+                smoothedRssi = -35,
+                threshold = -48,
+                ageMs = 500L
+            )
+        )
+        assertFalse(
+            BluetoothLeManager.isQualifiedSharePeer(
+                isNameDropPeer = true,
+                smoothedRssi = -62,
+                threshold = -48,
+                ageMs = 500L
+            )
+        )
+        assertFalse(
+            BluetoothLeManager.isQualifiedSharePeer(
+                isNameDropPeer = true,
+                smoothedRssi = -42,
+                threshold = -48,
+                ageMs = 15_000L
+            )
+        )
+        assertEquals(
+            "Galaxy S24 (12:34)",
+            BluetoothLeManager.formatTargetDisplayName("Galaxy S24", "AA:BB:CC:12:34")
+        )
+    }
+
+    @Test
+    fun `ble chunk protocol frame header parser computes exact length and v1_3_5 whats new exists`() {
+        val sampleHeader = byteArrayOf(
+            0, 0, 0, 12, // headerLen = 12
+            0, 0, 0, 20  // binaryLen = 20
+        ) + ByteArray(32)
+        assertEquals(8 + 12 + 20, BleChunkProtocol.expectedTotalFrameLength(sampleHeader))
+        assertEquals(null, BleChunkProtocol.expectedTotalFrameLength(byteArrayOf(0, 0, 0)))
+
+        assertTrue(WhatsNewCatalog.highlights.any { it.badgeText == "v1.3.5" })
+        assertTrue(WhatsNewCatalog.highlights.any { it.badgeText == "v1.3.4" })
     }
 }

@@ -68,6 +68,8 @@ import com.example.NameDropApp
 import com.example.ai.GeminiDiagnosticWatcher
 import com.example.ble.BlePermissions
 import com.example.ble.DeviceDiagnostics
+import com.example.model.GlowThemeStyle
+import com.example.ui.components.PerimeterSweepOverlay
 import com.example.ui.theme.IosBlue
 import com.example.ui.theme.IosGreen
 import com.example.ui.theme.IosRed
@@ -126,9 +128,22 @@ class FloatingShareOverlayActivity : ComponentActivity() {
                                 FloatingShareOverlayCoordinator.triggerShareNow(applicationContext)
                             }
                         },
+                        onAcceptIncoming = {
+                            FloatingShareOverlayCoordinator.acceptIncomingOfferInOverlay()
+                        },
+                        onDeclineIncoming = {
+                            FloatingShareOverlayCoordinator.declineIncomingOfferInOverlay()
+                        },
                         onOpenApp = {
                             launchFullApp()
                         }
+                    )
+
+                    PerimeterSweepOverlay(
+                        isVisible = state.playSweepOverlay,
+                        audioPositionProviderMs = { NameDropApp.soundPlayer.getCurrentPositionMs() },
+                        glowTheme = GlowThemeStyle.NONE,
+                        onSweepComplete = { FloatingShareOverlayCoordinator.onSweepAnimationCompleted() }
                     )
                 }
             }
@@ -321,6 +336,8 @@ private fun FloatingShareCardContent(
     onCancel: () -> Unit,
     onReceiveOnly: () -> Unit,
     onShareOrSetup: () -> Unit,
+    onAcceptIncoming: () -> Unit,
+    onDeclineIncoming: () -> Unit,
     onOpenApp: () -> Unit
 ) {
     val isDone = state.isSharedComplete || state.isReceiveCompleted
@@ -373,7 +390,7 @@ private fun FloatingShareCardContent(
                                 color = IosBlue.copy(alpha = 0.2f),
                                 style = Stroke(width = 4.dp.toPx())
                             )
-                            if (state.isSharing || state.isArmed || state.isReceiveOnlyWaiting || isDone) {
+                            if (state.isSharing || state.isAwaitingAcceptance || state.isArmed || state.isReceiveOnlyWaiting || isDone) {
                                 drawArc(
                                     color = if (isDone) IosGreen else IosBlue,
                                     startAngle = -90f,
@@ -386,7 +403,7 @@ private fun FloatingShareCardContent(
                         Icon(
                             imageVector = when {
                                 isDone -> Icons.Rounded.CheckCircle
-                                state.isReceiveOnlyWaiting -> Icons.Rounded.HourglassTop
+                                state.isReceiveOnlyWaiting || state.isAwaitingAcceptance -> Icons.Rounded.HourglassTop
                                 state.isSharing -> Icons.Rounded.AutoAwesome
                                 else -> Icons.Rounded.BluetoothSearching
                             },
@@ -477,60 +494,97 @@ private fun FloatingShareCardContent(
                     color = Color(0xFF6B7280)
                 )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Button(
-                        onClick = onReceiveOnly,
-                        enabled = !state.isSharing && !state.isSharedComplete,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .testTag("floating_share_receive_only_button"),
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = when {
-                                state.isReceiveCompleted -> Color(0xFFDCFCE7)
-                                state.isReceiveOnlyWaiting -> Color(0xFFDBEAFE)
-                                else -> Color(0xFFE8F2FF)
-                            },
-                            contentColor = if (state.isReceiveCompleted) Color(0xFF15803D) else IosBlue
-                        )
+                if (state.incomingOfferTransferId != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(
-                            text = FloatingShareOverlayCoordinator.resolveReceiveActionLabel(state),
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                        Button(
+                            onClick = onDeclineIncoming,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("floating_share_decline_incoming_button"),
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFFFEE2E2),
+                                contentColor = IosRed
+                            )
+                        ) {
+                            Text("Decline", fontWeight = FontWeight.SemiBold)
+                        }
 
-                    Button(
-                        onClick = onShareOrSetup,
-                        enabled = !state.isSharing && !state.isSharedComplete && !state.isStaging,
-                        modifier = Modifier
-                            .weight(1.25f)
-                            .heightIn(min = 48.dp)
-                            .testTag("floating_share_action_button"),
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (state.isSharedComplete) IosGreen else IosBlue,
-                            contentColor = Color.White
-                        )
+                        Button(
+                            onClick = onAcceptIncoming,
+                            modifier = Modifier
+                                .weight(1.25f)
+                                .heightIn(min = 48.dp)
+                                .testTag("floating_share_accept_incoming_button"),
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = IosGreen,
+                                contentColor = Color.White
+                            )
+                        ) {
+                            Text("Accept", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Send,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = FloatingShareOverlayCoordinator.resolveShareActionLabel(state),
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Button(
+                            onClick = onReceiveOnly,
+                            enabled = !state.isSharing && !state.isAwaitingAcceptance && !state.isSharedComplete,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("floating_share_receive_only_button"),
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = when {
+                                    state.isReceiveCompleted -> Color(0xFFDCFCE7)
+                                    state.isReceiveOnlyWaiting -> Color(0xFFDBEAFE)
+                                    else -> Color(0xFFE8F2FF)
+                                },
+                                contentColor = if (state.isReceiveCompleted) Color(0xFF15803D) else IosBlue
+                            )
+                        ) {
+                            Text(
+                                text = FloatingShareOverlayCoordinator.resolveReceiveActionLabel(state),
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        Button(
+                            onClick = onShareOrSetup,
+                            enabled = !state.isSharing && !state.isAwaitingAcceptance && !state.isSharedComplete && !state.isStaging,
+                            modifier = Modifier
+                                .weight(1.25f)
+                                .heightIn(min = 48.dp)
+                                .testTag("floating_share_action_button"),
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (state.isSharedComplete) IosGreen else IosBlue,
+                                contentColor = Color.White
+                            )
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Send,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = FloatingShareOverlayCoordinator.resolveShareActionLabel(state),
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
 

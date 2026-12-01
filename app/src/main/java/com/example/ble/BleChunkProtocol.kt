@@ -33,7 +33,9 @@ object BleChunkProtocol {
         val isGroupShare: Boolean = false,
         val accepted: Boolean = false,
         val ackSuccess: Boolean = false,
-        val responseReason: String? = null
+        val responseReason: String? = null,
+        val socketHost: String? = null,
+        val socketPort: Int = 0
     )
 
     fun expectedTotalFrameLength(raw: ByteArray): Int? {
@@ -164,7 +166,9 @@ object BleChunkProtocol {
         transferId: String,
         accepted: Boolean,
         responderName: String,
-        reason: String? = null
+        reason: String? = null,
+        socketHost: String? = null,
+        socketPort: Int = 0
     ): ByteArray {
         val header = JSONObject().apply {
             put("type", TYPE_TRANSFER_RESPONSE)
@@ -172,6 +176,10 @@ object BleChunkProtocol {
             put("accepted", accepted)
             put("senderName", responderName)
             if (!reason.isNullOrBlank()) put("reason", reason)
+            if (!socketHost.isNullOrBlank() && socketPort > 0) {
+                put("socketHost", socketHost)
+                put("socketPort", socketPort)
+            }
         }.toString().toByteArray(Charsets.UTF_8)
 
         return ByteBuffer.allocate(8 + header.size)
@@ -327,7 +335,9 @@ object BleChunkProtocol {
                         transferId = json.optString("transferId", "").takeIf { it.isNotBlank() },
                         senderName = json.optString("senderName", "Nearby Phone"),
                         accepted = json.optBoolean("accepted", false),
-                        responseReason = json.optString("reason", "").takeIf { it.isNotBlank() }
+                        responseReason = json.optString("reason", "").takeIf { it.isNotBlank() },
+                        socketHost = json.optString("socketHost", "").takeIf { it.isNotBlank() },
+                        socketPort = json.optInt("socketPort", 0)
                     )
                 }
 

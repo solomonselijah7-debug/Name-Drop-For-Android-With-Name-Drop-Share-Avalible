@@ -496,12 +496,13 @@ class MainActivity : ComponentActivity() {
                             val extSheetState = rememberModalBottomSheetState(
                                 skipPartiallyExpanded = true,
                                 confirmValueChange = { target ->
-                                    target != SheetValue.Hidden || (!session.isSharing && !session.isArmed)
+                                    target != SheetValue.Hidden ||
+                                        (!session.isSharing && !session.isAwaitingAcceptance && !session.isArmed)
                                 }
                             )
                             ModalBottomSheet(
                                 onDismissRequest = {
-                                    if (!session.isSharing && !session.isArmed) {
+                                    if (!session.isSharing && !session.isAwaitingAcceptance && !session.isArmed) {
                                         viewModel.cancelExternalShareSession()
                                     }
                                 },
@@ -544,7 +545,7 @@ class MainActivity : ComponentActivity() {
                                         style = MaterialTheme.typography.titleMedium,
                                         color = when {
                                             session.isSharedComplete -> IosGreen
-                                            session.isSharing -> IosBlue
+                                            session.isSharing || session.isAwaitingAcceptance -> IosBlue
                                             else -> Color(0xFF1C1C1E)
                                         }
                                     )
@@ -617,11 +618,16 @@ class MainActivity : ComponentActivity() {
                                         Spacer(modifier = Modifier.size(10.dp))
                                         Text(
                                             text = when {
-                                                session.isSharedComplete -> "Shared successfully"
-                                                session.isSharing -> "Sharing (${(session.progress * 100).toInt()}%)..."
-                                                else -> bleState.nearestDeviceName?.let {
-                                                    "Nearby: $it (${bleState.smoothedRssi ?: bleState.nearestRssi ?: "--"} dBm)"
-                                                } ?: "Scanning via Bluetooth proximity..."
+                                                session.isSharedComplete ->
+                                                    "Shared with ${session.targetDeviceName ?: "nearby device"}"
+                                                session.isSharing ->
+                                                    "Sharing with ${session.targetDeviceName ?: "peer"} (${(session.progress * 100).toInt()}%)..."
+                                                session.isAwaitingAcceptance ->
+                                                    "Waiting for ${session.targetDeviceName ?: "nearby device"} to tap Accept..."
+                                                session.targetDeviceName != null ->
+                                                    "Target: ${session.targetDeviceName} (${session.targetRssi ?: "--"} dBm)"
+                                                else ->
+                                                    "Searching for nearby NameDrop device..."
                                             },
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = if (session.isSharedComplete) IosGreen else Color(0xFF6C6C70)
@@ -648,7 +654,9 @@ class MainActivity : ComponentActivity() {
                                         }
                                         Button(
                                             onClick = viewModel::triggerExternalShareNow,
-                                            enabled = !session.isSharing && !session.isSharedComplete,
+                                            enabled = !session.isAwaitingAcceptance &&
+                                                !session.isSharing &&
+                                                !session.isSharedComplete,
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .heightIn(min = 50.dp)
@@ -673,6 +681,7 @@ class MainActivity : ComponentActivity() {
                                                 text = when {
                                                     session.isSharedComplete -> "Shared ✓"
                                                     session.isSharing -> "Sharing..."
+                                                    session.isAwaitingAcceptance -> "Waiting Accept..."
                                                     session.isArmed -> "Hold Phones Close..."
                                                     else -> "Share"
                                                 },

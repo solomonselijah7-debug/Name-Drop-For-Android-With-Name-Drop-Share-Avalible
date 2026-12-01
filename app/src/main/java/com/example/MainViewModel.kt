@@ -90,7 +90,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _showContactCustomizer = MutableStateFlow(false)
     val showContactCustomizer: StateFlow<Boolean> = _showContactCustomizer.asStateFlow()
 
-    private val _isShareModeEnabled = MutableStateFlow(false)
+    private val _isShareModeEnabled = MutableStateFlow(true)
     val isShareModeEnabled: StateFlow<Boolean> = _isShareModeEnabled.asStateFlow()
 
     private val _selectedPhotoUri = MutableStateFlow<Uri?>(null)
@@ -178,6 +178,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var pendingShareIsGroup: Boolean = false
     private var dropBadgeHideJob: Job? = null
     private var activeGattTransferInProgress: Boolean = false
+    private var activeMediaTransferId: String? = null
+    private val acceptedIncomingTransferIds: MutableSet<String> =
+        java.util.Collections.synchronizedSet(mutableSetOf())
     private var pendingSwapOffer: IncomingContactOffer? = null
 
     init {
@@ -251,11 +254,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             prefs.nameDropEnabled.collect { enabled ->
+                _isShareModeEnabled.value = enabled
                 val overlayShareActive = FloatingShareOverlayCoordinator.uiState.value.isActive ||
                     _externalShareSession.value?.isActive == true
                 ble.setModes(
                     nameDropEnabled = if (overlayShareActive) true else enabled,
-                    shareEnabled = _isShareModeEnabled.value || overlayShareActive
+                    shareEnabled = enabled || overlayShareActive
                 )
                 syncBleServiceState()
             }
@@ -303,22 +307,40 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             return@collect
                         }
 
-                        // Case 1: External Gallery Share prompt is waiting for a nearby phone
-                        if (_externalShareSession.value?.isActive == true) {
-                            executeExternalShareTransfer(event.deviceName)
+                        // Case 1: External Gallery Share prompt is waiting for a nearby NameDrop phone
+                        val extSession = _externalShareSession.value
+                        if (extSession != null && extSession.isActive) {
+                            if (event.isNameDropPeer &&
+                                !extSession.isAwaitingAcceptance &&
+                                !extSession.isSharing &&
+                                !extSession.isSharedComplete
+                            ) {
+                                executeExternalShareTransfer(
+                                    targetAddress = event.deviceAddress,
+                                    peerName = event.deviceName,
+                                    peerRssi = event.rssi
+                                )
+                            }
                             return@collect
                         }
 
-                        // Case 2: User tapped Share inside Share tab & is holding phone against another phone
+                        // Case 2: User tapped Share inside Share tab & is holding phone against another NameDrop phone
                         if (_photoTransferState.value.phase == TransferPhase.HOLD_TO_SHARE) {
-                            executePendingMediaShare(
-                                isGroupShare = pendingShareIsGroup,
-                                detectedPeerName = event.deviceName
-                            )
+                            if (event.isNameDropPeer) {
+                                executePendingMediaShare(
+                                    isGroupShare = pendingShareIsGroup,
+                                    targetAddress = event.deviceAddress,
+                                    detectedPeerName = event.deviceName,
+                                    targetRssi = event.rssi
+                                )
+                            }
                             return@collect
                         }
 
-                        // Case 3: App is closed/backgrounded -> Launch full-screen overlay/activity immediately
+                        // Strict isolation: NEVER launch Contact Card animation/popup during photo or video flows
+                        if (isPhotoOrMediaFlowActive()) return@collect
+
+                        // Case 3: App is closed/backgrounded -> Launch in-overlay animation immediately
                         if (!isAppInForeground) {
                             pendingMatchedPeerName = event.deviceName
                             pendingMatchedPeerRssi = event.rssi
@@ -340,6 +362,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
 
                     is BluetoothLeManager.BleEvent.ContactReceived -> {
+                        // Strict isolation: NEVER pop up Contact Card while sharing/receiving photo or video
+                        if (isPhotoOrMediaFlowActive()) return@collect
+
                         val savedPortrait = event.photoBytes?.let {
                             MediaStorageHelper.saveReceivedContactPhoto(app, it, prefix = "received_")
                         }
@@ -366,8 +391,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         val sourceLabel = if (bleState.value.isReceiveListening) "Receive Only" else "Received"
                         val offer = autoSaveOfferToContacts(baseOffer, sourceLabel)
 
-                        // If this phone already tapped Share and was waiting for peer, perform Mutual Swap Arc!
+                        // If this phone already tapped Share and was waiting for peer, perform Mutual Swap Arc
+                        // and send our card back so both phones swap two-way.
                         if (bleState.value.isAwaitingMutualShare) {
+                            ble.sendContactToNearestPeer(_myContactCard.value, asMutualHandshake = true)
                             ble.setModes(
                                 nameDropEnabled = bleState.value.isNameDropEnabled,
                                 shareEnabled = _isShareModeEnabled.value,
@@ -401,6 +428,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
 
                     is BluetoothLeManager.BleEvent.MutualShareHandshakeReceived -> {
+                        if (isPhotoOrMediaFlowActive()) return@collect
+
                         val savedPortrait = event.photoBytes?.let {
                             MediaStorageHelper.saveReceivedContactPhoto(app, it, prefix = "received_")
                         }
@@ -438,18 +467,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     }
 
-                    is BluetoothLeManager.BleEvent.PhotoOfferReceived -> {
-                        val offer = IncomingPhotoOffer(
-                            transferId = "ble_${System.currentTimeMillis()}",
-                            senderName = event.senderName,
-                            fileName = event.fileName,
-                            mimeType = event.mimeType,
-                            isVideo = event.isVideo,
-                            fileSizeBytes = event.photoBytes.size.toLong(),
-                            isGroupShare = event.isGroupShare,
-                            photoBytes = event.photoBytes
-                        )
-                        // Stop listening spinner when offer arrives
+                    is BluetoothLeManager.BleEvent.PhotoOfferRequested -> {
+                        if (FloatingShareOverlayCoordinator.uiState.value.isActive) return@collect
                         if (bleState.value.isReceiveListening) {
                             ble.setModes(
                                 nameDropEnabled = bleState.value.isNameDropEnabled,
@@ -458,16 +477,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             )
                         }
                         if (!isAppInForeground) {
-                            IncomingAlertManager.showBackgroundMediaAlert(
+                            IncomingAlertManager.showBackgroundMediaOffer(
                                 context = app,
+                                transferId = event.transferId,
+                                peerAddress = event.deviceAddress,
                                 senderName = event.senderName,
+                                fileName = event.fileName,
+                                mimeType = event.mimeType,
                                 isVideo = event.isVideo,
+                                fileSizeBytes = event.fileSizeBytes,
                                 isGroup = event.isGroupShare
                             )
-                            _incomingPhoto.value = offer
-                        } else if (_sweepTarget.value != SweepTarget.NONE) {
+                            return@collect
+                        }
+
+                        val offer = IncomingPhotoOffer(
+                            transferId = event.transferId,
+                            senderName = event.senderName,
+                            fileName = event.fileName,
+                            fileSizeBytes = event.fileSizeBytes,
+                            mimeType = event.mimeType,
+                            isVideo = event.isVideo,
+                            isGroupShare = event.isGroupShare,
+                            peerAddress = event.deviceAddress,
+                            awaitingTransfer = true
+                        )
+                        if (_sweepTarget.value != SweepTarget.NONE) {
                             pendingPhotoAfterSweep = offer
-                        } else {
+                        } else if (_incomingPhoto.value == null) {
                             pendingPhotoAfterSweep = offer
                             triggerPerimeterSweep(
                                 if (event.isGroupShare) SweepTarget.GROUP_SHARE_INIT else SweepTarget.SHARE_HUB_UNLOCK
@@ -475,11 +512,133 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     }
 
+                    is BluetoothLeManager.BleEvent.PhotoOfferReceived -> {
+                        if (FloatingShareOverlayCoordinator.uiState.value.isActive) return@collect
+                        if (!isAppInForeground) {
+                            // IncomingAlertManager already observes PhotoOfferReceived in-overlay when backgrounded
+                            return@collect
+                        }
+                        if (bleState.value.isReceiveListening) {
+                            ble.setModes(
+                                nameDropEnabled = bleState.value.isNameDropEnabled,
+                                shareEnabled = _isShareModeEnabled.value,
+                                receiveListening = false
+                            )
+                        }
+                        val tid = event.transferId
+                        val alreadyAccepted = tid != null && acceptedIncomingTransferIds.remove(tid)
+                        val incomingOffer = IncomingPhotoOffer(
+                            transferId = tid ?: "ble_${System.currentTimeMillis()}",
+                            senderName = event.senderName,
+                            fileName = event.fileName,
+                            fileSizeBytes = event.photoBytes.size.toLong(),
+                            mimeType = event.mimeType,
+                            isVideo = event.isVideo,
+                            isGroupShare = event.isGroupShare,
+                            photoBytes = event.photoBytes,
+                            peerAddress = event.deviceAddress,
+                            awaitingTransfer = false
+                        )
+                        if (alreadyAccepted) {
+                            saveReceivedMediaOfferToGallery(incomingOffer)
+                        } else if (_sweepTarget.value != SweepTarget.NONE) {
+                            pendingPhotoAfterSweep = incomingOffer
+                        } else if (_incomingPhoto.value == null) {
+                            pendingPhotoAfterSweep = incomingOffer
+                            triggerPerimeterSweep(
+                                if (event.isGroupShare) SweepTarget.GROUP_SHARE_INIT else SweepTarget.SHARE_HUB_UNLOCK
+                            )
+                        }
+                    }
+
+                    is BluetoothLeManager.BleEvent.TransferRequested -> {
+                        if (FloatingShareOverlayCoordinator.uiState.value.isActive) return@collect
+                        activeMediaTransferId = event.transferId
+                        activeGattTransferInProgress = true
+                        _photoTransferState.value = _photoTransferState.value.copy(
+                            phase = TransferPhase.WAITING_ACCEPTANCE,
+                            progress = 0f,
+                            peerDeviceName = event.targetName,
+                            statusText = "Waiting for ${event.targetName} to accept..."
+                        )
+                        _externalShareSession.value?.let { ext ->
+                            _externalShareSession.value = ext.copy(
+                                isArmed = true,
+                                isAwaitingAcceptance = true,
+                                isSharing = false,
+                                targetDeviceName = event.targetName,
+                                targetDeviceAddress = event.deviceAddress,
+                                targetRssi = event.rssi,
+                                statusMessage = "Waiting for ${event.targetName} to accept..."
+                            )
+                        }
+                    }
+
+                    is BluetoothLeManager.BleEvent.TransferAccepted -> {
+                        if (FloatingShareOverlayCoordinator.uiState.value.isActive) return@collect
+                        if (activeMediaTransferId != null && activeMediaTransferId != event.transferId) return@collect
+                        val isGroup = _photoTransferState.value.isGroupShare ||
+                            (_externalShareSession.value?.isMultiple == true)
+                        triggerPerimeterSweep(
+                            if (isGroup) SweepTarget.GROUP_SHARE_INIT else SweepTarget.SHARE_HUB_UNLOCK
+                        )
+                        _dropBadgeState.value = DropBadgeState(
+                            phase = DropBadgePhase.SHARING,
+                            progress = 0.12f,
+                            title = "Sharing",
+                            subtitle = event.peerName
+                        )
+                        _photoTransferState.value = _photoTransferState.value.copy(
+                            phase = TransferPhase.TRANSFERRING,
+                            progress = 0.12f,
+                            peerDeviceName = event.peerName,
+                            statusText = "Sending to ${event.peerName}..."
+                        )
+                        _externalShareSession.value?.let { ext ->
+                            _externalShareSession.value = ext.copy(
+                                isArmed = false,
+                                isAwaitingAcceptance = false,
+                                isSharing = true,
+                                progress = 0.12f,
+                                targetDeviceName = event.peerName,
+                                statusMessage = "Sharing with ${event.peerName}..."
+                            )
+                        }
+                    }
+
+                    is BluetoothLeManager.BleEvent.TransferRejectedOrTimedOut -> {
+                        if (FloatingShareOverlayCoordinator.uiState.value.isActive) return@collect
+                        if (activeMediaTransferId != null && activeMediaTransferId != event.transferId) return@collect
+                        activeGattTransferInProgress = false
+                        activeMediaTransferId = null
+                        GeminiDiagnosticWatcher.cancelHandshakeWatchdog()
+                        _dropBadgeState.value = DropBadgeState()
+                        _photoTransferState.value = _photoTransferState.value.copy(
+                            phase = if (event.declined) TransferPhase.DECLINED else TransferPhase.ERROR,
+                            progress = 0f,
+                            peerDeviceName = event.peerName,
+                            statusText = event.reason
+                        )
+                        _externalShareSession.value?.let { ext ->
+                            _externalShareSession.value = ext.copy(
+                                isArmed = false,
+                                isAwaitingAcceptance = false,
+                                isSharing = false,
+                                progress = 0f,
+                                statusMessage = event.reason
+                            )
+                        }
+                        updateProximityLock()
+                    }
+
                     is BluetoothLeManager.BleEvent.TransferProgress -> {
                         if (FloatingShareOverlayCoordinator.uiState.value.isActive) return@collect
-                        if (activeGattTransferInProgress) {
+                        if (activeGattTransferInProgress &&
+                            (event.transferId == null || event.transferId == activeMediaTransferId)
+                        ) {
                             val clamped = event.progress.coerceIn(0.05f, 0.96f)
                             _photoTransferState.value = _photoTransferState.value.copy(
+                                phase = TransferPhase.TRANSFERRING,
                                 progress = clamped
                             )
                             _dropBadgeState.value = _dropBadgeState.value.copy(
@@ -489,6 +648,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             )
                             _externalShareSession.value?.let { ext ->
                                 _externalShareSession.value = ext.copy(
+                                    isAwaitingAcceptance = false,
                                     isSharing = true,
                                     progress = clamped,
                                     statusMessage = "Sharing"
@@ -499,14 +659,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
                     is BluetoothLeManager.BleEvent.TransferCompleted -> {
                         if (FloatingShareOverlayCoordinator.uiState.value.isActive) return@collect
-                        if (activeGattTransferInProgress) {
+                        if (activeGattTransferInProgress &&
+                            (event.transferId == null || event.transferId == activeMediaTransferId)
+                        ) {
                             activeGattTransferInProgress = false
-                            completeOutgoingDropBadge(event.peerName, event.success)
+                            activeMediaTransferId = null
+                            completeOutgoingDropBadge(event.peerName, event.success, event.reason)
                         }
                     }
                 }
             }
         }
+    }
+
+    private fun isPhotoOrMediaFlowActive(): Boolean {
+        val phase = _photoTransferState.value.phase
+        return phase != TransferPhase.IDLE ||
+            _incomingPhoto.value != null ||
+            _externalShareSession.value?.isActive == true ||
+            FloatingShareOverlayCoordinator.uiState.value.isActive ||
+            _sweepTarget.value in setOf(
+                SweepTarget.SHARE_HUB_UNLOCK,
+                SweepTarget.GROUP_SHARE_INIT,
+                SweepTarget.EXTERNAL_SHARE_DROP
+            )
     }
 
     private fun isCardOrSweepLocked(): Boolean =
@@ -628,14 +804,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val currentReady = BlePermissions.evaluateReadiness(app)
         _readiness.value = currentReady
         if (enabled && !currentReady.canProceedToContactSetup) {
-            _statusToast.value = "Enable Bluetooth and Location permissions before turning on Name Drop."
+            _statusToast.value = "Enable Bluetooth and Location permissions before turning on NameDrop."
             _onboardingStage.value = OnboardingStage.PERMISSIONS_GATE
             return
         }
         viewModelScope.launch {
             prefs.setNameDropEnabled(enabled)
+            _isShareModeEnabled.value = enabled
             if (enabled) {
-                _statusToast.value = "Name Drop active at ${bleState.value.rssiThreshold} dBm (background ready)"
+                _statusToast.value = "NameDrop Share active at ${bleState.value.rssiThreshold} dBm (background ready)"
             }
         }
     }
@@ -650,7 +827,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (enabled) {
             _isShareModeEnabled.value = true
-            ble.setModes(nameDropEnabled = bleState.value.isNameDropEnabled, shareEnabled = true)
+            viewModelScope.launch { prefs.setNameDropEnabled(true) }
+            ble.setModes(nameDropEnabled = true, shareEnabled = true)
             syncBleServiceState()
             if (playSweep) {
                 triggerPerimeterSweep(SweepTarget.SHARE_HUB_UNLOCK)
@@ -706,7 +884,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /**
      * Persistent BLE Foreground Service sync:
-     * Keeps scanning & advertising alive in background whenever Name Drop / Share / Receive is active,
+     * Keeps scanning & advertising alive in background whenever NameDrop / Share / Receive is active,
      * so holding two phones together works even when the app is closed or backgrounded.
      */
     private fun syncBleServiceState() {
@@ -716,8 +894,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val wantActive = bleState.value.isNameDropEnabled ||
-            _isShareModeEnabled.value ||
-            bleState.value.isShareEnabled ||
             bleState.value.isReceiveListening ||
             _photoTransferState.value.phase != TransferPhase.IDLE ||
             _externalShareSession.value?.isActive == true ||
@@ -861,7 +1037,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _statusToast.value = "Select a photo or video first"
             return
         }
-        if (activeGattTransferInProgress || _photoTransferState.value.phase == TransferPhase.TRANSFERRING) {
+        if (activeGattTransferInProgress ||
+            _photoTransferState.value.phase == TransferPhase.TRANSFERRING ||
+            _photoTransferState.value.phase == TransferPhase.WAITING_ACCEPTANCE
+        ) {
             return
         }
         val currentReady = BlePermissions.evaluateReadiness(app)
@@ -883,9 +1062,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val isVid = MediaStorageHelper.isVideoUri(app, uri)
         val kindWord = if (isVid) "video" else "photo"
 
-        val bestPeer = ble.getBestPeerSnapshot()
-        if (bestPeer != null && bestPeer.second >= bleState.value.rssiThreshold) {
-            executePendingMediaShare(isGroupShare, bestPeer.first)
+        val qualifiedPeer = ble.getBestQualifiedNameDropPeer(requireThreshold = true)
+        if (qualifiedPeer != null) {
+            executePendingMediaShare(
+                isGroupShare = isGroupShare,
+                targetAddress = qualifiedPeer.address,
+                detectedPeerName = qualifiedPeer.displayName,
+                targetRssi = qualifiedPeer.rssi
+            )
         } else {
             _photoTransferState.value = PhotoTransferState(
                 phase = TransferPhase.HOLD_TO_SHARE,
@@ -897,8 +1081,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun executePendingMediaShare(isGroupShare: Boolean, detectedPeerName: String?) {
+    private fun executePendingMediaShare(
+        isGroupShare: Boolean,
+        targetAddress: String?,
+        detectedPeerName: String?,
+        targetRssi: Int?
+    ) {
         val uri = _selectedPhotoUri.value ?: return
+        if (activeGattTransferInProgress) return
         viewModelScope.launch {
             val payload = MediaStorageHelper.readMediaPayload(app, uri)
             if (payload == null) {
@@ -909,38 +1099,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
 
-            _photoTransferState.value = PhotoTransferState(
-                phase = TransferPhase.SWEEPING,
-                isVideo = payload.isVideo,
-                mimeType = payload.mimeType,
-                isGroupShare = isGroupShare,
-                peerDeviceName = detectedPeerName,
-                statusText = "Detected ${detectedPeerName ?: "nearby phone"} — Starting transfer..."
-            )
-            triggerPerimeterSweep(
-                if (isGroupShare) SweepTarget.GROUP_SHARE_INIT else SweepTarget.SHARE_HUB_UNLOCK
-            )
-            delay(ShareSoundPlayer.CHIME_DURATION_MS + 60L)
-
             val senderName = _myContactCard.value.displayName.ifBlank { "My Phone" }
-            activeGattTransferInProgress = true
-            _dropBadgeState.value = DropBadgeState(
-                phase = DropBadgePhase.SHARING,
-                progress = 0.12f,
-                title = "Sharing",
-                subtitle = detectedPeerName ?: payload.fileName
-            )
-            _photoTransferState.value = PhotoTransferState(
-                phase = TransferPhase.TRANSFERRING,
-                progress = 0.12f,
-                isVideo = payload.isVideo,
-                mimeType = payload.mimeType,
-                isGroupShare = isGroupShare,
-                peerDeviceName = detectedPeerName,
-                statusText = "Sending to ${detectedPeerName ?: "nearby device"}..."
-            )
-
-            val (sentCount, targetName) = ble.sendMediaToNearbyPeers(
+            val lockedTarget = ble.requestMediaTransferToTarget(
+                targetAddress = targetAddress,
                 senderName = senderName,
                 fileName = payload.fileName,
                 mediaBytes = payload.bytes,
@@ -948,12 +1109,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 isVideo = payload.isVideo,
                 isGroupShare = isGroupShare
             )
-            if (sentCount == 0) {
-                activeGattTransferInProgress = false
-                GeminiDiagnosticWatcher.cancelHandshakeWatchdog()
+            if (lockedTarget == null) {
                 GeminiDiagnosticWatcher.captureFailureSnapshot(
                     context = app,
-                    triggerReason = "Media share stalled: no nearby BLE peer found to send ${payload.fileName}",
+                    triggerReason = "Media share waiting: no qualified nearby NameDrop phone to send ${payload.fileName}",
                     status = WatcherHealthStatus.STALL_DETECTED,
                     bleState = bleState.value,
                     transferPhase = TransferPhase.HOLD_TO_SHARE,
@@ -967,26 +1126,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     isGroupShare = isGroupShare,
                     statusText = "Hold this phone against another phone to share ${if (payload.isVideo) "video" else "photo"}"
                 )
+                ble.ensureLowLatencyScan()
             } else {
+                activeGattTransferInProgress = true
                 GeminiDiagnosticWatcher.startHandshakeWatchdog(
                     context = app,
-                    label = payload.fileName,
+                    label = "${payload.fileName} -> ${lockedTarget.displayName}",
                     bleStateProvider = { bleState.value },
                     transferPhaseProvider = { _photoTransferState.value.phase },
                     sweepTargetProvider = { _sweepTarget.value },
                     isTestOnlyProvider = { _isTestOnlyMode.value }
                 )
-                // Fallback progress completion if GATT write callback finishes fast or slow
-                delay(1800L)
-                if (activeGattTransferInProgress) {
-                    activeGattTransferInProgress = false
-                    completeOutgoingDropBadge(targetName ?: detectedPeerName ?: "device", true)
-                }
+                _photoTransferState.value = PhotoTransferState(
+                    phase = TransferPhase.WAITING_ACCEPTANCE,
+                    progress = 0f,
+                    isVideo = payload.isVideo,
+                    mimeType = payload.mimeType,
+                    isGroupShare = isGroupShare,
+                    peerDeviceName = lockedTarget.displayName,
+                    statusText = "Waiting for ${lockedTarget.displayName} (${targetRssi ?: lockedTarget.rssi} dBm) to accept..."
+                )
             }
         }
     }
 
-    private fun completeOutgoingDropBadge(peerName: String, success: Boolean) {
+    private fun completeOutgoingDropBadge(peerName: String, success: Boolean, reason: String? = null) {
         viewModelScope.launch {
             GeminiDiagnosticWatcher.cancelHandshakeWatchdog()
             if (success) {
@@ -1007,9 +1171,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _externalShareSession.value?.let { ext ->
                     _externalShareSession.value = ext.copy(
                         isArmed = false,
+                        isAwaitingAcceptance = false,
                         isSharing = false,
                         progress = 1f,
                         isSharedComplete = true,
+                        targetDeviceName = peerName,
                         statusMessage = "Shared with $peerName"
                     )
                 }
@@ -1019,9 +1185,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     _externalShareSession.value = null
                 }
             } else {
+                val errMsg = reason ?: "Transfer interrupted — hold phones closer and try again"
                 GeminiDiagnosticWatcher.captureFailureSnapshot(
                     context = app,
-                    triggerReason = "BLE transfer interrupted with $peerName",
+                    triggerReason = "Transfer failed with $peerName: $errMsg",
                     status = WatcherHealthStatus.ISSUE_DETECTED,
                     bleState = bleState.value,
                     transferPhase = TransferPhase.ERROR,
@@ -1031,14 +1198,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _dropBadgeState.value = DropBadgeState()
                 _photoTransferState.value = _photoTransferState.value.copy(
                     phase = TransferPhase.ERROR,
-                    statusText = "Transfer interrupted — hold phones closer and try again"
+                    progress = 0f,
+                    statusText = errMsg
                 )
                 _externalShareSession.value?.let { ext ->
                     _externalShareSession.value = ext.copy(
-                        isArmed = true,
+                        isArmed = false,
+                        isAwaitingAcceptance = false,
                         isSharing = false,
                         progress = 0f,
-                        statusMessage = "Hold phones closer to retry share"
+                        statusMessage = errMsg
                     )
                 }
             }
@@ -1059,6 +1228,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             isVideo = isVideo,
             isMultiple = isMultiple,
             isArmed = false,
+            isAwaitingAcceptance = false,
             isSharing = false,
             progress = 0f,
             isSharedComplete = false,
@@ -1071,31 +1241,43 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ble.ensureLowLatencyScan()
         syncBleServiceState()
 
-        val best = ble.getBestPeerSnapshot()
-        if (best != null && best.second >= bleState.value.rssiThreshold) {
-            executeExternalShareTransfer(best.first)
+        val qualified = ble.getBestQualifiedNameDropPeer(requireThreshold = true)
+        if (qualified != null) {
+            executeExternalShareTransfer(
+                targetAddress = qualified.address,
+                peerName = qualified.displayName,
+                peerRssi = qualified.rssi
+            )
         }
     }
 
     fun triggerExternalShareNow() {
         val session = _externalShareSession.value ?: return
-        if (session.isSharing || session.isSharedComplete) return
+        if (session.isSharing || session.isAwaitingAcceptance || session.isSharedComplete) return
         val kindWord = if (session.isVideo) "video" else "photo"
-        _externalShareSession.value = session.copy(
-            isArmed = true,
-            statusMessage = "Hold this phone against another phone to share $kindWord"
-        )
-        val best = ble.getBestPeerSnapshot()
-        if (best == null && !ble.hasDiscoveredTarget()) {
+        val qualified = ble.getBestQualifiedNameDropPeer(requireThreshold = true)
+        if (qualified == null) {
+            _externalShareSession.value = session.copy(
+                isArmed = true,
+                statusMessage = "Hold this phone against another phone to share $kindWord"
+            )
             ble.ensureLowLatencyScan()
             return
         }
-        executeExternalShareTransfer(best?.first ?: "Nearby Phone")
+        executeExternalShareTransfer(
+            targetAddress = qualified.address,
+            peerName = qualified.displayName,
+            peerRssi = qualified.rssi
+        )
     }
 
-    private fun executeExternalShareTransfer(peerName: String) {
+    private fun executeExternalShareTransfer(
+        targetAddress: String?,
+        peerName: String,
+        peerRssi: Int?
+    ) {
         val session = _externalShareSession.value ?: return
-        if (activeGattTransferInProgress || session.isSharedComplete) return
+        if (activeGattTransferInProgress || session.isSharedComplete || session.isAwaitingAcceptance) return
         viewModelScope.launch {
             val firstUri = session.uris.firstOrNull() ?: return@launch
             val payload = MediaStorageHelper.readMediaPayload(
@@ -1109,21 +1291,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
 
-            activeGattTransferInProgress = true
-            _externalShareSession.value = _externalShareSession.value?.copy(
-                isArmed = true,
-                isSharing = true,
-                progress = 0.15f,
-                statusMessage = "Sharing with $peerName..."
-            )
-            _dropBadgeState.value = DropBadgeState(
-                phase = DropBadgePhase.SHARING,
-                progress = 0.15f,
-                title = "Sharing",
-                subtitle = peerName
-            )
             val senderName = _myContactCard.value.displayName.ifBlank { "My Phone" }
-            val (sentCount, targetLabel) = ble.sendMediaToNearbyPeers(
+            val lockedTarget = ble.requestMediaTransferToTarget(
+                targetAddress = targetAddress,
                 senderName = senderName,
                 fileName = payload.fileName,
                 mediaBytes = payload.bytes,
@@ -1131,23 +1301,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 isVideo = payload.isVideo,
                 isGroupShare = session.isMultiple
             )
-            if (sentCount == 0) {
-                activeGattTransferInProgress = false
-                _dropBadgeState.value = DropBadgeState()
+            if (lockedTarget == null) {
                 val kindWord = if (payload.isVideo) "video" else "photo"
                 _externalShareSession.value = _externalShareSession.value?.copy(
                     isArmed = true,
+                    isAwaitingAcceptance = false,
                     isSharing = false,
                     progress = 0f,
                     statusMessage = "Hold this phone against another phone to share $kindWord"
                 )
                 ble.ensureLowLatencyScan()
             } else {
-                delay(2400L)
-                if (activeGattTransferInProgress) {
-                    activeGattTransferInProgress = false
-                    completeOutgoingDropBadge(targetLabel ?: peerName, true)
-                }
+                activeGattTransferInProgress = true
+                _externalShareSession.value = _externalShareSession.value?.copy(
+                    isArmed = true,
+                    isAwaitingAcceptance = true,
+                    isSharing = false,
+                    progress = 0f,
+                    targetDeviceName = lockedTarget.displayName,
+                    targetDeviceAddress = lockedTarget.address,
+                    targetRssi = peerRssi ?: lockedTarget.rssi,
+                    statusMessage = "Waiting for ${lockedTarget.displayName} to accept..."
+                )
             }
         }
     }
@@ -1155,6 +1330,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun cancelExternalShareSession() {
         _externalShareSession.value = null
         activeGattTransferInProgress = false
+        activeMediaTransferId = null
         _dropBadgeState.value = DropBadgeState()
         updateProximityLock()
     }
@@ -1167,7 +1343,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             triggerPerimeterSweep(SweepTarget.SHARE_HUB_UNLOCK)
             return
         }
-        if (isCardOrSweepLocked()) return
+        if (isCardOrSweepLocked() || isPhotoOrMediaFlowActive()) return
         pendingMatchedPeerName = peerName ?: "Nearby Phone"
         pendingMatchedPeerRssi = rssi ?: bleState.value.rssiThreshold
         triggerPerimeterSweep(SweepTarget.BACKGROUND_PROXIMITY_TRIGGER)
@@ -1178,20 +1354,54 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun acceptIncomingPhoto() {
         val offer = _incomingPhoto.value ?: return
         viewModelScope.launch {
+            if (offer.awaitingTransfer && offer.photoBytes == null) {
+                acceptedIncomingTransferIds.add(offer.transferId)
+                _incomingPhoto.value = null
+                _dropBadgeState.value = DropBadgeState(
+                    phase = DropBadgePhase.SHARING,
+                    progress = 0.16f,
+                    title = "Receiving",
+                    subtitle = "From ${offer.senderName}"
+                )
+                _photoTransferState.value = PhotoTransferState(
+                    phase = TransferPhase.TRANSFERRING,
+                    progress = 0.16f,
+                    isVideo = offer.isVideo,
+                    mimeType = offer.mimeType,
+                    isGroupShare = offer.isGroupShare,
+                    peerDeviceName = offer.senderName,
+                    statusText = "Receiving from ${offer.senderName}..."
+                )
+                val myName = _myContactCard.value.displayName.ifBlank { "My Phone" }
+                ble.respondToMediaTransferRequest(
+                    transferId = offer.transferId,
+                    peerAddress = offer.peerAddress,
+                    accepted = true,
+                    responderName = myName
+                )
+                updateProximityLock()
+                return@launch
+            }
+            saveReceivedMediaOfferToGallery(offer)
+        }
+    }
+
+    private fun saveReceivedMediaOfferToGallery(offer: IncomingPhotoOffer) {
+        viewModelScope.launch {
             _dropBadgeState.value = DropBadgeState(
                 phase = DropBadgePhase.SHARING,
-                progress = 0.3f,
+                progress = 0.45f,
                 title = "Receiving",
                 subtitle = "From ${offer.senderName}"
             )
             _photoTransferState.value = PhotoTransferState(
                 phase = TransferPhase.TRANSFERRING,
-                progress = 0.30f,
+                progress = 0.45f,
                 isVideo = offer.isVideo,
                 mimeType = offer.mimeType,
                 isGroupShare = offer.isGroupShare,
                 peerDeviceName = offer.senderName,
-                statusText = "Receiving from ${offer.senderName}..."
+                statusText = "Saving from ${offer.senderName} to Gallery..."
             )
             val bytes = offer.photoBytes ?: offer.previewUri?.let {
                 MediaStorageHelper.readUriBytes(app, it)
@@ -1206,9 +1416,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 updateProximityLock()
                 return@launch
             }
-            delay(320L)
-            _dropBadgeState.value = _dropBadgeState.value.copy(progress = 0.78f)
-            _photoTransferState.value = _photoTransferState.value.copy(progress = 0.78f)
+            _dropBadgeState.value = _dropBadgeState.value.copy(progress = 0.85f)
+            _photoTransferState.value = _photoTransferState.value.copy(progress = 0.85f)
 
             val savedUri = MediaStorageHelper.saveMediaToGallery(
                 context = app,
@@ -1217,7 +1426,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 mimeType = offer.mimeType,
                 isVideo = offer.isVideo
             )
-            delay(250L)
             if (savedUri != null) {
                 soundPlayer.playCompletionPing()
                 _dropBadgeState.value = DropBadgeState(
@@ -1251,6 +1459,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun declineIncomingPhoto() {
+        val current = _incomingPhoto.value
+        if (current != null && current.awaitingTransfer) {
+            val myName = _myContactCard.value.displayName.ifBlank { "My Phone" }
+            ble.respondToMediaTransferRequest(
+                transferId = current.transferId,
+                peerAddress = current.peerAddress,
+                accepted = false,
+                responderName = myName
+            )
+        }
         _incomingPhoto.value = null
         _photoTransferState.value = PhotoTransferState(
             phase = TransferPhase.DECLINED,
@@ -1260,6 +1478,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun resetPhotoTransferState() {
+        activeGattTransferInProgress = false
+        activeMediaTransferId = null
         _photoTransferState.value = PhotoTransferState()
         updateProximityLock()
     }
@@ -1269,15 +1489,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun shareMyContactNow(): Boolean {
         val currentOffer = _incomingContact.value
         ble.clearCooldownForImmediateShare()
-        val pushedToPeer = ble.sendContactToNearestPeer(_myContactCard.value, asMutualHandshake = true)
+        val (pushedToPeer, targetLabel) = ble.sendContactToNearestPeer(
+            card = _myContactCard.value,
+            asMutualHandshake = currentOffer != null && !currentOffer.isTestSimulation
+        )
 
         if (currentOffer != null && !currentOffer.isTestSimulation && currentOffer.deviceAddress != "NEARBY-BLE") {
-            // Peer already shared their card -> trigger iOS Swap Arc immediately!
+            ble.setModes(
+                nameDropEnabled = bleState.value.isNameDropEnabled,
+                shareEnabled = _isShareModeEnabled.value,
+                awaitingMutualShare = false
+            )
             startMutualCardSwap(currentOffer.copy(isSwappedExchange = true))
-            return true
+            return pushedToPeer
         }
 
-        // Always keep mutual swap armed cleanly so the Share button stays anchored instead of vanishing
         ble.setModes(
             nameDropEnabled = true,
             shareEnabled = _isShareModeEnabled.value,
@@ -1287,7 +1513,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             ble.ensureLowLatencyScan()
         }
         _statusToast.value = if (pushedToPeer) {
-            "Sent your card — waiting for peer to tap Share to swap"
+            "Sent your card to ${targetLabel ?: "peer"} — waiting to swap"
         } else {
             "Ready to share — hold this phone against another phone"
         }

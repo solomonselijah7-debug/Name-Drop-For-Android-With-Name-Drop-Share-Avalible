@@ -25,6 +25,7 @@ import com.example.MainActivity
 import com.example.NameDropApp
 import com.example.ai.GeminiDiagnosticWatcher
 import com.example.data.DebugLogger
+import com.example.model.GlowThemeStyle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -35,17 +36,17 @@ import kotlinx.coroutines.launch
  * Renders a genuine WindowManager TYPE_APPLICATION_OVERLAY floating box directly over
  * the Gallery or other app when Display Over Other Apps is enabled.
  *
- * Includes post-attach visibility verification (isAttachedAndVisible) and an
- * OnAttachStateChangeListener so if an OEM suppresses or detaches the overlay,
- * FloatingShareOverlayActivity keeps its floating translucent sheet visible and
- * logs diagnostics to GeminiDiagnosticWatcher.
+ * - Plays the full 6-stage animation directly inside the overlay window (`InOverlaySweepStageView`)
+ *   when receiver accepts, without forcing the user into the main app.
+ * - Shows discovered target identity, "Waiting for [Device Name] to accept...", Sharing ring -> Shared,
+ *   and in-overlay Accept/Decline controls when receiving in Receive Only mode.
  */
 object FloatingShareOverlayWindow {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    private var rootContainer: LinearLayout? = null
+    private var rootContainer: FrameLayout? = null
     private var stateObserverJob: Job? = null
     private var activeWindowToken: Long = 0L
 
@@ -74,6 +75,11 @@ object FloatingShareOverlayWindow {
                     v,
                     appCtx.resources.displayMetrics
                 ).toInt()
+            }
+
+            val rootFrame = FrameLayout(appCtx)
+            val sweepHolder = FrameLayout(appCtx).apply {
+                visibility = View.GONE
             }
 
             val card = LinearLayout(appCtx).apply {
@@ -153,11 +159,51 @@ object FloatingShareOverlayWindow {
             )
 
             val peerTv = TextView(appCtx).apply {
-                text = "Scanning via Bluetooth proximity..."
+                text = "Searching for nearby NameDrop device..."
                 textSize = 13f
                 setTextColor(Color.parseColor("#6B7280"))
                 setPadding(0, dp(10f), 0, dp(12f))
             }
+
+            // In-overlay incoming offer Accept / Decline row (when in Receive Only mode)
+            val incomingActionRow = LinearLayout(appCtx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                visibility = View.GONE
+            }
+            val declineIncomingBtn = Button(appCtx).apply {
+                text = "Decline"
+                isAllCaps = false
+                minimumHeight = dp(48f)
+                setTextColor(Color.parseColor("#FF3B30"))
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#FEE2E2"))
+                    cornerRadius = dp(24f).toFloat()
+                }
+                setOnClickListener {
+                    FloatingShareOverlayCoordinator.declineIncomingOfferInOverlay()
+                }
+            }
+            val acceptIncomingBtn = Button(appCtx).apply {
+                text = "Accept"
+                isAllCaps = false
+                minimumHeight = dp(48f)
+                setTextColor(Color.WHITE)
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#34C759"))
+                    cornerRadius = dp(24f).toFloat()
+                }
+                setOnClickListener {
+                    FloatingShareOverlayCoordinator.acceptIncomingOfferInOverlay()
+                }
+            }
+            incomingActionRow.addView(
+                declineIncomingBtn,
+                LinearLayout.LayoutParams(0, dp(48f), 1f).apply { marginEnd = dp(10f) }
+            )
+            incomingActionRow.addView(
+                acceptIncomingBtn,
+                LinearLayout.LayoutParams(0, dp(48f), 1.25f)
+            )
 
             val primaryBtnRow = LinearLayout(appCtx).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -260,6 +306,13 @@ object FloatingShareOverlayWindow {
                 ).apply { topMargin = dp(12f) }
             )
             card.addView(peerTv)
+            card.addView(
+                incomingActionRow,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(8f) }
+            )
             card.addView(primaryBtnRow)
             card.addView(
                 secondaryBtnRow,
@@ -269,9 +322,9 @@ object FloatingShareOverlayWindow {
                 ).apply { topMargin = dp(8f) }
             )
 
-            val wrapper = LinearLayout(appCtx).apply {
+            val cardHolder = LinearLayout(appCtx).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(16f), 0, dp(16f), 0)
+                setPadding(dp(16f), 0, dp(16f), dp(28f))
                 addView(
                     card,
                     LinearLayout.LayoutParams(
@@ -281,7 +334,24 @@ object FloatingShareOverlayWindow {
                 )
             }
 
-            wrapper.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            rootFrame.addView(
+                sweepHolder,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+            )
+            rootFrame.addView(
+                cardHolder,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                }
+            )
+
+            rootFrame.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
                 override fun onViewAttachedToWindow(v: View) {
                     DebugLogger.log("Overlay", "TYPE_APPLICATION_OVERLAY view attached to window")
                 }
@@ -310,32 +380,56 @@ object FloatingShareOverlayWindow {
 
             val params = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
                 layoutFlag,
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
                     WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
                 PixelFormat.TRANSLUCENT
-            ).apply {
-                gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-                y = dp(28f)
-            }
+            )
 
             if (activeWindowToken != myToken) {
                 throw IllegalStateException("Superseded by newer overlay request")
             }
 
-            wm.addView(wrapper, params)
-            rootContainer = wrapper
+            wm.addView(rootFrame, params)
+            rootContainer = rootFrame
 
+            var sweepActive = false
             stateObserverJob?.cancel()
             stateObserverJob = scope.launch {
                 FloatingShareOverlayCoordinator.uiState.collect { st ->
                     if (activeWindowToken != myToken) return@collect
-                    if (!st.isActive && rootContainer === wrapper) {
+                    if (!st.isActive && rootContainer === rootFrame) {
                         dismiss(appCtx, expectedToken = myToken)
                         return@collect
                     }
+
+                    if (st.playSweepOverlay && !sweepActive) {
+                        sweepActive = true
+                        sweepHolder.removeAllViews()
+                        val sweepView = InOverlaySweepStageView(
+                            context = appCtx,
+                            glowTheme = GlowThemeStyle.NONE,
+                            onAnimationFinished = {
+                                sweepHolder.visibility = View.GONE
+                                sweepHolder.removeAllViews()
+                                sweepActive = false
+                                FloatingShareOverlayCoordinator.onSweepAnimationCompleted()
+                            }
+                        )
+                        sweepHolder.addView(
+                            sweepView,
+                            FrameLayout.LayoutParams(
+                                FrameLayout.LayoutParams.MATCH_PARENT,
+                                FrameLayout.LayoutParams.MATCH_PARENT
+                            )
+                        )
+                        sweepHolder.visibility = View.VISIBLE
+                        sweepView.startAnimation()
+                    }
+
                     titleTv.text = st.title
                     statusTv.text = st.statusMessage
                     statusTv.setTextColor(
@@ -348,7 +442,7 @@ object FloatingShareOverlayWindow {
                     peerTv.text = st.peerLine
                     ringView.updateProgress(
                         progress = st.progress,
-                        isSharing = st.isSharing || st.isArmed || st.isReceiveOnlyWaiting,
+                        isSharing = st.isSharing || st.isAwaitingAcceptance || st.isArmed || st.isReceiveOnlyWaiting,
                         isDone = st.isSharedComplete || st.isReceiveCompleted
                     )
                     if (st.previewBitmap != null) {
@@ -358,8 +452,12 @@ object FloatingShareOverlayWindow {
                         previewFrame.visibility = View.GONE
                     }
 
+                    val hasIncomingOffer = st.incomingOfferTransferId != null
+                    incomingActionRow.visibility = if (hasIncomingOffer) View.VISIBLE else View.GONE
+                    primaryBtnRow.visibility = if (hasIncomingOffer) View.GONE else View.VISIBLE
+
                     receiveOnlyBtn.text = FloatingShareOverlayCoordinator.resolveReceiveActionLabel(st)
-                    receiveOnlyBtn.isEnabled = !st.isSharing && !st.isSharedComplete
+                    receiveOnlyBtn.isEnabled = !st.isSharing && !st.isAwaitingAcceptance && !st.isSharedComplete
                     receiveOnlyBtn.background = GradientDrawable().apply {
                         setColor(
                             Color.parseColor(
@@ -388,7 +486,7 @@ object FloatingShareOverlayWindow {
                         )
                         cornerRadius = dp(24f).toFloat()
                     }
-                    shareNowBtn.isEnabled = !st.isSharing && !st.isSharedComplete && !st.isStaging
+                    shareNowBtn.isEnabled = !st.isSharing && !st.isAwaitingAcceptance && !st.isSharedComplete && !st.isStaging
 
                     openAppBtn.visibility =
                         if (st.canOpenFullApp || st.isError || st.needsBluetoothSetup || st.isReceiveCompleted) {
@@ -398,7 +496,7 @@ object FloatingShareOverlayWindow {
                         }
                 }
             }
-            DebugLogger.log("Overlay", "Mounted TYPE_APPLICATION_OVERLAY floating gallery share box")
+            DebugLogger.log("Overlay", "Mounted TYPE_APPLICATION_OVERLAY floating gallery share box with in-overlay sweep support")
         }
     }
 

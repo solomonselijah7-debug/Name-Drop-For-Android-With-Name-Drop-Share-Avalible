@@ -68,7 +68,7 @@ class AppPreferencesRepository(private val context: Context) {
     }
 
     val nameDropEnabled: Flow<Boolean> = context.dataStore.data.map {
-        it[Keys.NAME_DROP_ENABLED] ?: false
+        it[Keys.NAME_DROP_ENABLED] ?: true
     }
 
     // Balanced -48 dBm default so touching phones with varying antennas/cases trigger reliably

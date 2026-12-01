@@ -18,28 +18,28 @@ object WhatsNewCatalog {
 
     val highlights: List<WhatsNewFeatureItem> = listOf(
         WhatsNewFeatureItem(
-            id = "gemini_watcher",
-            title = "Gemini Intelligence Watcher",
-            description = "Monitors BLE scans, background service health, overlay permissions, and handshakes in real time, generating a copyable AI Fix Prompt if proximity stalls.",
-            badgeText = "New"
+            id = "v135_stability",
+            title = "v1.3.5 Bug Fixes & Stability",
+            description = "Strict two-phone proximity and receiver Accept verification before Sharing/Shared, in-overlay animation playback over other apps, and rock-solid Contact Card swap symmetry.",
+            badgeText = "v1.3.5"
+        ),
+        WhatsNewFeatureItem(
+            id = "v134_namedrop_share",
+            title = "NameDrop Share & Gallery Save",
+            description = "Stays ready in the background for Gallery Share -> NameDrop Share with fast local Wi-Fi socket transfer, BLE fallback, and automatic saving directly to your Gallery.",
+            badgeText = "v1.3.4"
         ),
         WhatsNewFeatureItem(
             id = "camera_star_sweep",
-            title = "Camera Bar Star & Edge Sweep",
-            description = "Blue Gemini star drops from the camera cutout, sparkles and bursts with the Apple Pay chime, reforms upward, and sweeps screen edges in sync with the Gemini Live sound.",
+            title = "In-Overlay Star & Edge Sweep",
+            description = "Blue Gemini star drops from the camera cutout, bursts into sparkles, and sweeps screen edges directly inside the overlay without forcing you to open the app.",
             badgeText = "Animation"
         ),
         WhatsNewFeatureItem(
-            id = "drop_progress_badge",
-            title = "Drop Pop-Down & Progress Ring",
-            description = "Top drop badge smoothly tracks Bluetooth photo, video, and contact transfers with a circular Sharing ring before confirming Shared.",
-            badgeText = "Share"
-        ),
-        WhatsNewFeatureItem(
-            id = "background_namedrop",
-            title = "Background Trigger & Test Mode",
-            description = "Persistent BLE proximity service launches Name Drop even when closed, and devices without Bluetooth can explore every flow in Test Mode.",
-            badgeText = "Core"
+            id = "gemini_watcher",
+            title = "Gemini Intelligence Diagnostics",
+            description = "Logs target peer discovery, RSSI signal checks, receiver Accept/Decline handshakes, and overlay attachment bounds with a one-tap AI Fix Prompt.",
+            badgeText = "Watcher"
         )
     )
 
