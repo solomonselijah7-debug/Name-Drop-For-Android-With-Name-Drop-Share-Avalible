@@ -4,12 +4,12 @@ import android.net.Uri
 import androidx.compose.runtime.Immutable
 
 enum class NavTab(val label: String) {
-    NAME_DROP("Name Drop"),
+    NAME_DROP("Veylora"),
     SHARE("Share"),
-    TEST("Test"),
-    UPDATES("Updates"),
+    TEST("Sandbox"),
+    UPDATES("Horizon"),
     SETTINGS("Settings"),
-    TUTORIAL("Tutorial")
+    TUTORIAL("Guide")
 }
 
 enum class OnboardingStage {
@@ -27,6 +27,7 @@ enum class PosterFontStyle(val label: String) {
 
 enum class GlowThemeStyle(val label: String) {
     NONE("Standard"),
+    WHITE_PINK_BLUE("White • Pink • Blue"),
     RED_EDGE("Red Glow"),
     GREEN_GLOW("Green Glow"),
     PURPLE_SURROUNDED("Purple Surrounded Glow")
@@ -34,6 +35,7 @@ enum class GlowThemeStyle(val label: String) {
 
 enum class GlowPreviewMode(val label: String) {
     AUTO_LOCAL_DATE("Auto (Device Date)"),
+    FORCE_WHITE_PINK_BLUE("White • Pink • Blue"),
     FORCE_NOV_25_RED("Nov 25 • Red Glow"),
     FORCE_NOV_26_GREEN("Nov 26 • Green Glow"),
     FORCE_NOV_27_PURPLE("Nov 27 • Purple Surrounded Glow"),
@@ -117,7 +119,7 @@ data class BleProximityState(
     val nearestDeviceAddress: String? = null,
     val nearestRssi: Int? = null,
     val smoothedRssi: Int? = null,
-    val rssiThreshold: Int = -48,
+    val rssiThreshold: Int = -42,
     val statusMessage: String = "Ready",
     val activeConnections: Int = 0,
     val bondedDeviceCount: Int = 0,
@@ -164,6 +166,7 @@ data class IncomingPhotoOffer(
     val isVideo: Boolean = false,
     val isGroupShare: Boolean = false,
     val previewUri: Uri? = null,
+    val savedGalleryUri: Uri? = null,
     val photoBytes: ByteArray? = null,
     val peerAddress: String? = null,
     val awaitingTransfer: Boolean = false,

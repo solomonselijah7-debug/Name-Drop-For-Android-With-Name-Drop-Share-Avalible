@@ -1,6 +1,5 @@
 package com.example.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -23,22 +22,36 @@ data class IosColors(
     val green: Color,
     val red: Color,
     val orange: Color,
-    val isDark: Boolean
+    val isDark: Boolean,
+    val backgroundElevated: Color = DarkBackgroundElevated,
+    val cardTop: Color = DarkCardTop,
+    val cardBottom: Color = DarkCardBottom,
+    val specularTop: Color = DarkSpecularTop,
+    val specularBottom: Color = DarkSpecularBottom,
+    val blueDeep: Color = IosBlueDeep,
+    val champagne: Color = ChampagneGold
 )
 
 val LocalIosColors = staticCompositionLocalOf {
     IosColors(
-        background = LightBackground,
-        card = LightCard,
-        secondaryFill = LightSecondaryFill,
-        separator = LightSeparator,
-        labelPrimary = LightLabelPrimary,
-        labelSecondary = LightLabelSecondary,
-        blue = IosBlueLight,
-        green = IosGreenLight,
-        red = IosRedLight,
+        background = DarkBackground,
+        card = DarkCard,
+        secondaryFill = DarkSecondaryFill,
+        separator = DarkSeparator,
+        labelPrimary = DarkLabelPrimary,
+        labelSecondary = DarkLabelSecondary,
+        blue = IosBlue,
+        green = IosGreen,
+        red = IosRed,
         orange = IosOrange,
-        isDark = false
+        isDark = true,
+        backgroundElevated = DarkBackgroundElevated,
+        cardTop = DarkCardTop,
+        cardBottom = DarkCardBottom,
+        specularTop = DarkSpecularTop,
+        specularBottom = DarkSpecularBottom,
+        blueDeep = IosBlueDeep,
+        champagne = ChampagneGold
     )
 }
 
@@ -78,14 +91,14 @@ private val DarkColorScheme = darkColorScheme(
 
 private val NameDropShapes = Shapes(
     small = RoundedCornerShape(14.dp),
-    medium = RoundedCornerShape(22.dp),
-    large = RoundedCornerShape(26.dp),
-    extraLarge = RoundedCornerShape(32.dp)
+    medium = RoundedCornerShape(24.dp),
+    large = RoundedCornerShape(28.dp),
+    extraLarge = RoundedCornerShape(34.dp)
 )
 
 @Composable
 fun NameDropTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val iosColors = if (darkTheme) {
@@ -100,7 +113,14 @@ fun NameDropTheme(
             green = IosGreen,
             red = IosRed,
             orange = IosOrange,
-            isDark = true
+            isDark = true,
+            backgroundElevated = DarkBackgroundElevated,
+            cardTop = DarkCardTop,
+            cardBottom = DarkCardBottom,
+            specularTop = DarkSpecularTop,
+            specularBottom = DarkSpecularBottom,
+            blueDeep = IosBlueDeep,
+            champagne = ChampagneGold
         )
     } else {
         IosColors(
@@ -114,7 +134,14 @@ fun NameDropTheme(
             green = IosGreenLight,
             red = IosRedLight,
             orange = IosOrange,
-            isDark = false
+            isDark = false,
+            backgroundElevated = LightBackgroundElevated,
+            cardTop = LightCard,
+            cardBottom = LightCardBottom,
+            specularTop = Color(0xFFFFFFFF),
+            specularBottom = Color(0xFFE0E5F0),
+            blueDeep = IosBlueDeep,
+            champagne = ChampagneGold
         )
     }
 

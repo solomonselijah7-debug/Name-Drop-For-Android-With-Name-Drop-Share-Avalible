@@ -18,6 +18,12 @@ object WhatsNewCatalog {
 
     val highlights: List<WhatsNewFeatureItem> = listOf(
         WhatsNewFeatureItem(
+            id = "v136_proximity_share_overhaul",
+            title = "v1.3.6 Stronger BLE & Real Transfer Engine",
+            description = "Rebranded to Veylora (Drop Core) with stricter close-range BLE proximity, verified Camera & Gallery Share handshakes that require receiver Accept + Gallery save, and reliable in-app Aura Card & media transfers.",
+            badgeText = "v1.3.6"
+        ),
+        WhatsNewFeatureItem(
             id = "v135_stability",
             title = "v1.3.5 Bug Fixes & Stability",
             description = "Strict two-phone proximity and receiver Accept verification before Sharing/Shared, in-overlay animation playback over other apps, and rock-solid Contact Card swap symmetry.",
@@ -31,8 +37,8 @@ object WhatsNewCatalog {
         ),
         WhatsNewFeatureItem(
             id = "camera_star_sweep",
-            title = "In-Overlay Star & Edge Sweep",
-            description = "Blue Gemini star drops from the camera cutout, bursts into sparkles, and sweeps screen edges directly inside the overlay without forcing you to open the app.",
+            title = "Dolphin Orbit, Star Burst & Sweep",
+            description = "Two luminous dolphins swim around the star and vanish, then the star shoots upward, bursts, comes back to life, rises into the camera cutout, and sweeps the screen edges inside the overlay.",
             badgeText = "Animation"
         ),
         WhatsNewFeatureItem(

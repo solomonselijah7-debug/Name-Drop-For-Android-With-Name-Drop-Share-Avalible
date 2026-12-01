@@ -39,7 +39,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -60,9 +62,8 @@ import com.example.ui.theme.IosBlue
 import java.io.File
 
 /**
- * Contact Poster Card supporting portrait + full-bleed background profile artwork,
- * expandable (i) contact details, Receive Only / Share / Save Contact / Done actions,
- * and scheduled Glow highlights (Red Glow, Green Glow, Purple Surrounded Glow).
+ * Flagship Contact Poster Card with beveled metallic rim, radial portrait spotlight,
+ * full-bleed background profile artwork, frosted glass phone/info pill, and Glow Up accents.
  */
 @Composable
 fun ContactPosterCard(
@@ -90,10 +91,21 @@ fun ContactPosterCard(
         else -> contact.glowAccent
     }
     val glowColor = when (resolvedGlow) {
-        GlowThemeStyle.RED_EDGE -> Color(0xFFFF3B30)
-        GlowThemeStyle.GREEN_GLOW -> Color(0xFF34C759)
-        GlowThemeStyle.PURPLE_SURROUNDED -> Color(0xFFAF52DE)
+        GlowThemeStyle.WHITE_PINK_BLUE -> Color(0xFFFF6EC7)
+        GlowThemeStyle.RED_EDGE -> Color(0xFFFF453A)
+        GlowThemeStyle.GREEN_GLOW -> Color(0xFF30D158)
+        GlowThemeStyle.PURPLE_SURROUNDED -> Color(0xFFA855F7)
         GlowThemeStyle.NONE -> Color.Transparent
+    }
+    val whitePinkBlueBrush = remember {
+        Brush.linearGradient(
+            colors = listOf(
+                Color(0xFFFFFFFF),
+                Color(0xFFFF6EC7),
+                Color(0xFF2E90FA),
+                Color(0xFFFFFFFF)
+            )
+        )
     }
 
     val baseBg = Color(contact.backgroundColorHex)
@@ -123,21 +135,43 @@ fun ContactPosterCard(
         }
     }
 
-    val shape = RoundedCornerShape(30.dp)
+    val shape = RoundedCornerShape(32.dp)
     val outerModifier = modifier
         .fillMaxWidth()
-        .shadow(18.dp, shape)
+        .shadow(
+            elevation = 24.dp,
+            shape = shape,
+            ambientColor = Color.Black.copy(alpha = 0.55f),
+            spotColor = if (resolvedGlow != GlowThemeStyle.NONE) glowColor.copy(alpha = 0.45f) else baseBg.copy(alpha = 0.5f)
+        )
         .then(
-            if (resolvedGlow != GlowThemeStyle.NONE) {
-                Modifier
+            when (resolvedGlow) {
+                GlowThemeStyle.WHITE_PINK_BLUE -> Modifier
                     .border(
-                        width = if (resolvedGlow == GlowThemeStyle.PURPLE_SURROUNDED) 5.5.dp else 4.dp,
+                        width = 4.dp,
+                        brush = whitePinkBlueBrush,
+                        shape = shape
+                    )
+                    .padding(1.dp)
+
+                GlowThemeStyle.NONE -> Modifier.border(
+                    width = 1.dp,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.28f),
+                            Color.White.copy(alpha = 0.06f)
+                        )
+                    ),
+                    shape = shape
+                )
+
+                else -> Modifier
+                    .border(
+                        width = if (resolvedGlow == GlowThemeStyle.PURPLE_SURROUNDED) 5.dp else 3.5.dp,
                         color = glowColor,
                         shape = shape
                     )
                     .padding(1.dp)
-            } else {
-                Modifier.border(0.75.dp, Color.White.copy(alpha = 0.22f), shape)
             }
         )
         .clip(shape)
@@ -145,13 +179,45 @@ fun ContactPosterCard(
             Brush.verticalGradient(
                 colors = listOf(
                     baseBg,
-                    baseBg.copy(alpha = 0.92f),
-                    Color(0xFF0B0F19)
+                    baseBg.copy(alpha = 0.88f),
+                    Color(0xFF070A12)
                 )
             )
         )
 
     Box(modifier = outerModifier) {
+        // Studio radial spotlight + delicate diagonal crystal sheen behind card content
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .drawBehind {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.16f),
+                                Color(0xFFFF6EC7).copy(alpha = 0.05f),
+                                Color.Transparent
+                            ),
+                            center = Offset(size.width * 0.5f, size.height * 0.34f),
+                            radius = size.maxDimension * 0.58f
+                        ),
+                        center = Offset(size.width * 0.5f, size.height * 0.34f),
+                        radius = size.maxDimension * 0.58f
+                    )
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.08f),
+                                Color.Transparent,
+                                Color.Black.copy(alpha = 0.24f)
+                            ),
+                            start = Offset.Zero,
+                            end = Offset(size.width, size.height)
+                        )
+                    )
+                }
+        )
+
         // Full-Screen Background Profile Photo covering the entire card cleanly
         if (contact.fullScreenBackgroundEnabled) {
             when {
@@ -190,9 +256,9 @@ fun ContactPosterCard(
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
-                                    Color.Black.copy(alpha = 0.30f),
-                                    Color.Black.copy(alpha = 0.18f),
-                                    Color.Black.copy(alpha = 0.56f)
+                                    Color.Black.copy(alpha = 0.34f),
+                                    Color.Black.copy(alpha = 0.16f),
+                                    Color.Black.copy(alpha = 0.62f)
                                 )
                             )
                         )
@@ -203,128 +269,171 @@ fun ContactPosterCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 28.dp),
+                .padding(horizontal = 26.dp, vertical = 34.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             if (resolvedGlow != GlowThemeStyle.NONE) {
                 Surface(
                     shape = CircleShape,
                     color = glowColor.copy(alpha = 0.24f),
-                    modifier = Modifier.padding(bottom = 8.dp)
+                    modifier = Modifier
+                        .padding(bottom = 12.dp)
+                        .border(0.75.dp, glowColor.copy(alpha = 0.55f), CircleShape)
                 ) {
                     Text(
                         text = "Glow Up • ${resolvedGlow.label}",
                         color = Color.White,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
                     )
                 }
             }
 
-            Text(
-                text = headerLabel,
-                style = MaterialTheme.typography.labelLarge,
-                color = Color.White.copy(alpha = 0.84f),
-                textAlign = TextAlign.Center
-            )
+            Surface(
+                shape = CircleShape,
+                color = Color.Black.copy(alpha = 0.26f),
+                modifier = Modifier.border(0.6.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+            ) {
+                Text(
+                    text = headerLabel.uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.88f),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 15.dp, vertical = 6.dp)
+                )
+            }
 
-            Spacer(modifier = Modifier.height(22.dp))
+            Spacer(modifier = Modifier.height(26.dp))
 
-            // Large centered circular portrait with subtle glass rim
+            // Dual-ring glass frame around portrait
             Box(
                 modifier = Modifier
-                    .size(164.dp)
+                    .size(178.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.14f))
+                    .background(Color.White.copy(alpha = 0.08f))
                     .border(
-                        width = 2.5.dp,
-                        color = if (resolvedGlow != GlowThemeStyle.NONE) glowColor else Color.White.copy(alpha = 0.45f),
+                        width = 1.dp,
+                        color = Color.White.copy(alpha = 0.20f),
                         shape = CircleShape
                     )
-                    .then(
-                        if (onPortraitClick != null) {
-                            Modifier.clickable { onPortraitClick() }
-                        } else {
-                            Modifier
-                        }
-                    ),
+                    .padding(5.dp),
                 contentAlignment = Alignment.Center
             ) {
-                when {
-                    previewPortraitUri != null -> {
-                        AsyncImage(
-                            model = previewPortraitUri,
-                            contentDescription = "Contact Poster Portrait",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.14f))
+                        .then(
+                            when (resolvedGlow) {
+                                GlowThemeStyle.WHITE_PINK_BLUE -> Modifier.border(
+                                    width = 3.dp,
+                                    brush = whitePinkBlueBrush,
+                                    shape = CircleShape
+                                )
 
-                    decodedBitmap != null -> {
-                        Image(
-                            bitmap = decodedBitmap,
-                            contentDescription = "Contact Poster Portrait",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
+                                GlowThemeStyle.NONE -> Modifier.border(
+                                    width = 2.5.dp,
+                                    color = Color.White.copy(alpha = 0.55f),
+                                    shape = CircleShape
+                                )
 
-                    !contact.photoPath.isNullOrBlank() -> {
-                        AsyncImage(
-                            model = File(contact.photoPath),
-                            contentDescription = "Contact Poster Portrait",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
+                                else -> Modifier.border(
+                                    width = 2.5.dp,
+                                    color = glowColor,
+                                    shape = CircleShape
+                                )
+                            }
                         )
-                    }
+                        .then(
+                            if (onPortraitClick != null) {
+                                Modifier.clickable { onPortraitClick() }
+                            } else {
+                                Modifier
+                            }
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    when {
+                        previewPortraitUri != null -> {
+                            AsyncImage(
+                                model = previewPortraitUri,
+                                contentDescription = "Contact Poster Portrait",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
 
-                    else -> {
-                        Icon(
-                            imageVector = Icons.Rounded.Person,
-                            contentDescription = "Default Portrait",
-                            tint = Color.White.copy(alpha = 0.75f),
-                            modifier = Modifier.size(72.dp)
-                        )
+                        decodedBitmap != null -> {
+                            Image(
+                                bitmap = decodedBitmap,
+                                contentDescription = "Contact Poster Portrait",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+
+                        !contact.photoPath.isNullOrBlank() -> {
+                            AsyncImage(
+                                model = File(contact.photoPath),
+                                contentDescription = "Contact Poster Portrait",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+
+                        else -> {
+                            Icon(
+                                imageVector = Icons.Rounded.Person,
+                                contentDescription = "Default Portrait",
+                                tint = Color.White.copy(alpha = 0.78f),
+                                modifier = Modifier.size(72.dp)
+                            )
+                        }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(22.dp))
+            Spacer(modifier = Modifier.height(26.dp))
 
             Text(
                 text = contact.displayName.ifBlank { "Your Name" },
                 fontFamily = fontFamily,
                 fontWeight = nameWeight,
-                fontSize = 32.sp,
-                lineHeight = 36.sp,
+                fontSize = 33.sp,
+                lineHeight = 37.sp,
+                letterSpacing = (-0.5).sp,
                 color = nameTint,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
                 modifier = Modifier
                     .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.28f))
+                    .border(0.7.dp, Color.White.copy(alpha = 0.18f), CircleShape)
                     .clickable { showMoreInfo = !showMoreInfo }
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                    .padding(horizontal = 14.dp, vertical = 7.dp)
             ) {
                 Text(
                     text = contact.phoneNumber.ifBlank { "Add phone number" },
                     style = MaterialTheme.typography.bodyLarge,
-                    color = Color.White.copy(alpha = 0.9f)
+                    fontWeight = FontWeight.Medium,
+                    color = Color.White.copy(alpha = 0.94f)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Icon(
                     imageVector = Icons.Outlined.Info,
                     contentDescription = "Show extra contact details",
                     tint = Color.White.copy(alpha = 0.85f),
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(17.dp)
                 )
             }
 
@@ -332,9 +441,10 @@ fun ContactPosterCard(
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 10.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    color = Color.Black.copy(alpha = 0.35f)
+                        .padding(top = 12.dp)
+                        .border(0.7.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(18.dp)),
+                    shape = RoundedCornerShape(18.dp),
+                    color = Color.Black.copy(alpha = 0.44f)
                 ) {
                     Column(
                         modifier = Modifier.padding(14.dp),
@@ -365,7 +475,9 @@ fun ContactPosterCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(26.dp))
+            if (isIncomingReceived || (onReceiveOnly != null && onShare != null)) {
+                Spacer(modifier = Modifier.height(26.dp))
+            }
 
             if (isIncomingReceived) {
                 Row(
@@ -380,8 +492,8 @@ fun ContactPosterCard(
                             .testTag("save_contact_button"),
                         shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Color.White.copy(alpha = 0.94f),
-                            contentColor = Color.Black
+                            containerColor = Color.White.copy(alpha = 0.96f),
+                            contentColor = Color(0xFF0A0D14)
                         )
                     ) {
                         Icon(
@@ -421,8 +533,8 @@ fun ContactPosterCard(
                             .testTag("receive_only_button"),
                         shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Color.White.copy(alpha = 0.94f),
-                            contentColor = Color.Black
+                            containerColor = Color.Black.copy(alpha = 0.42f),
+                            contentColor = Color.White
                         )
                     ) {
                         Text("Receive Only", fontWeight = FontWeight.SemiBold)
@@ -436,8 +548,8 @@ fun ContactPosterCard(
                             .testTag("share_contact_button"),
                         shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Color.White.copy(alpha = 0.94f),
-                            contentColor = Color.Black
+                            containerColor = Color.White.copy(alpha = 0.96f),
+                            contentColor = Color(0xFF0A0D14)
                         )
                     ) {
                         Text("Share", fontWeight = FontWeight.SemiBold)

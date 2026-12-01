@@ -47,6 +47,8 @@ import com.example.model.GlowThemeStyle
 import com.example.ui.components.IosActionRow
 import com.example.ui.components.IosGroupedSection
 import com.example.ui.components.IosHairlineDivider
+import com.example.ui.components.LuxuryAmbientBackground
+import com.example.ui.components.LuxuryScreenHeader
 import com.example.ui.theme.IosIndigo
 import com.example.ui.theme.IosOrange
 import com.example.ui.theme.LocalIosColors
@@ -70,34 +72,29 @@ fun TestScreen(
 ) {
     val ios = LocalIosColors.current
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ios.background),
-        contentAlignment = Alignment.TopCenter
-    ) {
+    LuxuryAmbientBackground {
         Column(
             modifier = Modifier
                 .widthIn(max = 600.dp)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(contentPadding)
-                .padding(horizontal = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            Text(
-                text = if (isTestOnlyMode) "Test Mode" else "Test Lab",
-                style = MaterialTheme.typography.displayLarge,
-                color = ios.labelPrimary
+            LuxuryScreenHeader(
+                title = if (isTestOnlyMode) "Aether Sandbox" else "Aether Lab",
+                eyebrow = "Drop Core • 6-Stage Suite",
+                trailingBadge = if (isTestOnlyMode) "OFFLINE LAB" else "6-STAGE"
             )
 
             Text(
                 text = if (isTestOnlyMode) {
-                    "Bluetooth-free Test Mode unlocked. Preview every animation, Full-Screen Contact Card, Swap, Drop Badge, and Glow theme right here."
+                    "Bluetooth-free Aether Sandbox unlocked. Preview every animation, Full-Screen Aura Card, Swap, Drop Badge, and Glow theme right here."
                 } else {
-                    "Preview the 6-stage audio-synced camera bar sweep, full-screen NameDrop card, mutual swap, Drop ring progress, and scheduled Glow themes."
+                    "Preview the 6-stage audio-synced camera bar sweep, full-screen Aura Card, mutual swap, Drop ring progress, and scheduled Glow themes."
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = ios.labelSecondary
@@ -114,7 +111,7 @@ fun TestScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = "Test-Only Mode Active (No Bluetooth Required)",
+                            text = "Aether Sandbox Active (No Bluetooth Required)",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = ios.labelPrimary
@@ -157,11 +154,11 @@ fun TestScreen(
 
             IosGroupedSection(
                 header = "Animation & Audio Sync",
-                footer = "Plays the slow-motion ~3.15s sequence from the detected camera cutout synced to the startup chime."
+                footer = "Plays the 4.85s twin-dolphin orbit, upward star burst, rebirth rise, and camera cutout perimeter sweep synced to the startup chime."
             ) {
                 IosActionRow(
                     title = "Test 6-Stage Camera Sweep + Sound",
-                    subtitle = "Drop star → Sparkle/Explode → Reform → Waves → Edge Sweep",
+                    subtitle = "Twin Dolphins Orbit Star → Vanish → Star Rises & Bursts → Revives & Rises → Edge Sweep",
                     icon = Icons.Rounded.PlayCircle,
                     badgeColor = ios.blue,
                     trailingText = "Play",
@@ -171,8 +168,19 @@ fun TestScreen(
                 )
                 IosHairlineDivider()
                 IosActionRow(
-                    title = "Test Full-Screen NameDrop Card",
-                    subtitle = "Sweeps from camera bar, then opens full-screen iOS card",
+                    title = "Play White • Pink • Blue Animation",
+                    subtitle = "Twin dolphins, upward star burst, rebirth rise & tri-color edge trails",
+                    icon = Icons.Rounded.AutoAwesome,
+                    badgeColor = Color(0xFFFF6EC7),
+                    trailingText = "New",
+                    trailingStatusColor = Color(0xFFFF6EC7),
+                    testTag = "test_white_pink_blue_sweep_row",
+                    onClick = { onTestGlowTheme(GlowThemeStyle.WHITE_PINK_BLUE) }
+                )
+                IosHairlineDivider()
+                IosActionRow(
+                    title = "Test Full-Screen Aura Card",
+                    subtitle = "Sweeps from camera bar, then opens full-screen Aura Card",
                     icon = Icons.Rounded.Contacts,
                     badgeColor = ios.green,
                     trailingText = "Run",
@@ -182,7 +190,7 @@ fun TestScreen(
                 )
                 IosHairlineDivider()
                 IosActionRow(
-                    title = "Test Both Share (Contact Card Swap)",
+                    title = "Test Both Share (Aura Card Swap)",
                     subtitle = "Simulates both phones tapping Share → Swap Arc Animation",
                     icon = Icons.Rounded.SwapHoriz,
                     badgeColor = Color(0xFFAF52DE),
@@ -195,7 +203,7 @@ fun TestScreen(
 
             IosGroupedSection(header = "Media Sharing & Drop Badge Flows") {
                 IosActionRow(
-                    title = "Test NameDrop Share (Single Photo)",
+                    title = "Test Veylora Share (Single Photo)",
                     subtitle = "Sweep → Accept / Decline sheet → Save to Gallery",
                     icon = Icons.Rounded.PhotoLibrary,
                     badgeColor = IosIndigo,
@@ -252,6 +260,17 @@ fun TestScreen(
                     }
                     IosHairlineDivider()
                     IosActionRow(
+                        title = "Preview White • Pink • Blue",
+                        subtitle = "White, pink & blue sweep trail, flash & Contact Card border",
+                        icon = Icons.Rounded.AutoAwesome,
+                        badgeColor = Color(0xFFFF6EC7),
+                        trailingText = "Preview",
+                        trailingStatusColor = Color(0xFFFF6EC7),
+                        testTag = "test_glow_white_pink_blue_row",
+                        onClick = { onTestGlowTheme(GlowThemeStyle.WHITE_PINK_BLUE) }
+                    )
+                    IosHairlineDivider()
+                    IosActionRow(
                         title = "Preview Nov 25 • Red Glow",
                         subtitle = "Red perimeter edge sweep & full-screen Red Glow border",
                         icon = Icons.Rounded.AutoAwesome,
@@ -289,8 +308,8 @@ fun TestScreen(
             if (isTestOnlyMode) {
                 IosGroupedSection(header = "Profile & Background Preview") {
                     IosActionRow(
-                        title = "Customize Contact & Full-Screen Background",
-                        subtitle = "Create your poster & full-bleed background for Test Mode previews",
+                        title = "Customize Aura Card & Background",
+                        subtitle = "Create your poster & full-bleed background for Aether Sandbox previews",
                         icon = Icons.Rounded.Edit,
                         badgeColor = ios.blue,
                         trailingText = "Edit",
@@ -300,7 +319,7 @@ fun TestScreen(
                     IosHairlineDivider()
                     IosActionRow(
                         title = "Switch to Full Bluetooth Permissions",
-                        subtitle = "Exit Test-Only Mode and complete Bluetooth setup",
+                        subtitle = "Exit Aether Sandbox and complete Bluetooth setup",
                         icon = Icons.Rounded.Bluetooth,
                         badgeColor = ios.green,
                         trailingText = "Switch",
@@ -310,7 +329,7 @@ fun TestScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(104.dp))
+            Spacer(modifier = Modifier.height(120.dp))
         }
     }
 }

@@ -112,6 +112,7 @@ object YearlyUpdateSchedule {
     ): GlowThemeStyle {
         return when (previewMode) {
             GlowPreviewMode.AUTO_LOCAL_DATE -> getGlowThemeForDateKey(getLocalDateKey(zoneId, nowMillis))
+            GlowPreviewMode.FORCE_WHITE_PINK_BLUE -> GlowThemeStyle.WHITE_PINK_BLUE
             GlowPreviewMode.FORCE_NOV_25_RED -> GlowThemeStyle.RED_EDGE
             GlowPreviewMode.FORCE_NOV_26_GREEN -> GlowThemeStyle.GREEN_GLOW
             GlowPreviewMode.FORCE_NOV_27_PURPLE -> GlowThemeStyle.PURPLE_SURROUNDED
@@ -164,6 +165,7 @@ object YearlyUpdateSchedule {
         }
 
         val featureHighlight = when (glowTheme) {
+            GlowThemeStyle.WHITE_PINK_BLUE -> "White, Pink & Blue Aura illuminates the 6-stage star drop, radial flash, perimeter sweep, and Contact Card edges."
             GlowThemeStyle.RED_EDGE -> "Contact Card lights up along its outer edges in crisp Red Glow while keeping interior text & portrait sharp."
             GlowThemeStyle.GREEN_GLOW -> "November 26 activates crisp Green Glow across your full-screen Name Drop card and sweep aura."
             GlowThemeStyle.PURPLE_SURROUNDED -> "November 27 unlocks Purple Surrounded Glow wrapping the entire Contact Card perimeter."

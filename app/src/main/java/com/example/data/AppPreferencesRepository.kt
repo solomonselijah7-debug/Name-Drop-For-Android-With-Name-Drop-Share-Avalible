@@ -71,14 +71,14 @@ class AppPreferencesRepository(private val context: Context) {
         it[Keys.NAME_DROP_ENABLED] ?: true
     }
 
-    // Balanced -48 dBm default so touching phones with varying antennas/cases trigger reliably
+    // Strict -42 dBm default so far-away phones never auto-trigger until brought physically close
     val rssiThreshold: Flow<Int> = context.dataStore.data.map {
-        it[Keys.RSSI_THRESHOLD] ?: -48
+        it[Keys.RSSI_THRESHOLD] ?: -42
     }
 
     val glowPreviewMode: Flow<GlowPreviewMode> = context.dataStore.data.map { prefs ->
-        val raw = prefs[Keys.GLOW_PREVIEW_MODE] ?: GlowPreviewMode.AUTO_LOCAL_DATE.name
-        runCatching { GlowPreviewMode.valueOf(raw) }.getOrDefault(GlowPreviewMode.AUTO_LOCAL_DATE)
+        val raw = prefs[Keys.GLOW_PREVIEW_MODE] ?: GlowPreviewMode.FORCE_WHITE_PINK_BLUE.name
+        runCatching { GlowPreviewMode.valueOf(raw) }.getOrDefault(GlowPreviewMode.FORCE_WHITE_PINK_BLUE)
     }
 
     val bluetoothPromptAnswered: Flow<Boolean> = context.dataStore.data.map {

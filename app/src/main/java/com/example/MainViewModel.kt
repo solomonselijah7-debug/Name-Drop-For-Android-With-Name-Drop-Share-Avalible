@@ -120,11 +120,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _todayUpdate = MutableStateFlow(YearlyUpdateSchedule.getEffectiveTodayEntry())
     val todayUpdate: StateFlow<DailyUpdateEntry> = _todayUpdate.asStateFlow()
 
-    private val _glowPreviewMode = MutableStateFlow(GlowPreviewMode.AUTO_LOCAL_DATE)
+    private val _glowPreviewMode = MutableStateFlow(GlowPreviewMode.FORCE_WHITE_PINK_BLUE)
     val glowPreviewMode: StateFlow<GlowPreviewMode> = _glowPreviewMode.asStateFlow()
 
     private val _activeGlowTheme = MutableStateFlow(
-        YearlyUpdateSchedule.resolveActiveGlowTheme(GlowPreviewMode.AUTO_LOCAL_DATE)
+        YearlyUpdateSchedule.resolveActiveGlowTheme(GlowPreviewMode.FORCE_WHITE_PINK_BLUE)
     )
     val activeGlowTheme: StateFlow<GlowThemeStyle> = _activeGlowTheme.asStateFlow()
 
@@ -292,6 +292,56 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun observeBleEvents() {
         viewModelScope.launch {
+            ble.state.collect { st ->
+                if (_isTestOnlyMode.value || FloatingShareOverlayCoordinator.uiState.value.isActive) {
+                    return@collect
+                }
+                val extSession = _externalShareSession.value
+                if (extSession != null && extSession.isActive &&
+                    !extSession.isAwaitingAcceptance &&
+                    !extSession.isSharing &&
+                    !extSession.isSharedComplete
+                ) {
+                    if (st.isMatchedPeerReady && st.nearestDeviceAddress != null && st.nearestDeviceName != null) {
+                        if (extSession.isArmed) {
+                            executeExternalShareTransfer(
+                                targetAddress = st.nearestDeviceAddress,
+                                peerName = st.nearestDeviceName,
+                                peerRssi = st.smoothedRssi ?: st.nearestRssi
+                            )
+                        } else {
+                            _externalShareSession.value = extSession.copy(
+                                targetDeviceName = st.nearestDeviceName,
+                                targetDeviceAddress = st.nearestDeviceAddress,
+                                targetRssi = st.smoothedRssi ?: st.nearestRssi
+                            )
+                        }
+                    } else if (extSession.targetDeviceName != null) {
+                        _externalShareSession.value = extSession.copy(
+                            targetDeviceName = null,
+                            targetDeviceAddress = null,
+                            targetRssi = null
+                        )
+                    }
+                    return@collect
+                }
+
+                if (_photoTransferState.value.phase == TransferPhase.HOLD_TO_SHARE &&
+                    st.isMatchedPeerReady &&
+                    st.nearestDeviceAddress != null &&
+                    st.nearestDeviceName != null
+                ) {
+                    executePendingMediaShare(
+                        isGroupShare = pendingShareIsGroup,
+                        targetAddress = st.nearestDeviceAddress,
+                        detectedPeerName = st.nearestDeviceName,
+                        targetRssi = st.smoothedRssi ?: st.nearestRssi
+                    )
+                }
+            }
+        }
+
+        viewModelScope.launch {
             ble.events.collect { event ->
                 when (event) {
                     is BluetoothLeManager.BleEvent.RadioStateChanged -> {
@@ -307,10 +357,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             return@collect
                         }
 
-                        // Case 1: External Gallery Share prompt is waiting for a nearby NameDrop phone
+                        // Case 1: External Gallery Share prompt is waiting ONLY after user tapped Share (isArmed == true)
                         val extSession = _externalShareSession.value
                         if (extSession != null && extSession.isActive) {
                             if (event.isNameDropPeer &&
+                                extSession.isArmed &&
                                 !extSession.isAwaitingAcceptance &&
                                 !extSession.isSharing &&
                                 !extSession.isSharedComplete
@@ -394,7 +445,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         // If this phone already tapped Share and was waiting for peer, perform Mutual Swap Arc
                         // and send our card back so both phones swap two-way.
                         if (bleState.value.isAwaitingMutualShare) {
-                            ble.sendContactToNearestPeer(_myContactCard.value, asMutualHandshake = true)
+                            ble.sendContactToNearestPeerAsync(_myContactCard.value, asMutualHandshake = true)
                             ble.setModes(
                                 nameDropEnabled = bleState.value.isNameDropEnabled,
                                 shareEnabled = _isShareModeEnabled.value,
@@ -535,6 +586,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             mimeType = event.mimeType,
                             isVideo = event.isVideo,
                             isGroupShare = event.isGroupShare,
+                            savedGalleryUri = event.savedGalleryUri,
                             photoBytes = event.photoBytes,
                             peerAddress = event.deviceAddress,
                             awaitingTransfer = false
@@ -634,7 +686,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     is BluetoothLeManager.BleEvent.TransferProgress -> {
                         if (FloatingShareOverlayCoordinator.uiState.value.isActive) return@collect
                         if (activeGattTransferInProgress &&
-                            (event.transferId == null || event.transferId == activeMediaTransferId)
+                            activeMediaTransferId != null &&
+                            event.transferId == activeMediaTransferId
                         ) {
                             val clamped = event.progress.coerceIn(0.05f, 0.96f)
                             _photoTransferState.value = _photoTransferState.value.copy(
@@ -660,7 +713,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     is BluetoothLeManager.BleEvent.TransferCompleted -> {
                         if (FloatingShareOverlayCoordinator.uiState.value.isActive) return@collect
                         if (activeGattTransferInProgress &&
-                            (event.transferId == null || event.transferId == activeMediaTransferId)
+                            activeMediaTransferId != null &&
+                            event.transferId == activeMediaTransferId
                         ) {
                             activeGattTransferInProgress = false
                             activeMediaTransferId = null
@@ -714,7 +768,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _selectedTab.value = NavTab.TEST
             BleProximityService.stopService(app)
             ble.stopAll()
-            _statusToast.value = "Test-Only Mode unlocked (Bluetooth skipped)"
+            _statusToast.value = "Aether Sandbox unlocked (Bluetooth skipped)"
         }
     }
 
@@ -794,7 +848,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun selectTab(tab: NavTab) {
         if (_isTestOnlyMode.value && tab != NavTab.TEST) {
             _selectedTab.value = NavTab.TEST
-            _statusToast.value = "Test-Only Mode: Only Test Mode is unlocked. Tap 'Enable Bluetooth' to switch."
+            _statusToast.value = "Aether Sandbox: Only Sandbox is unlocked. Tap 'Enable Bluetooth' to switch."
             return
         }
         _selectedTab.value = tab
@@ -804,7 +858,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val currentReady = BlePermissions.evaluateReadiness(app)
         _readiness.value = currentReady
         if (enabled && !currentReady.canProceedToContactSetup) {
-            _statusToast.value = "Enable Bluetooth and Location permissions before turning on NameDrop."
+            _statusToast.value = "Enable Bluetooth and Location permissions before turning on Veylora."
             _onboardingStage.value = OnboardingStage.PERMISSIONS_GATE
             return
         }
@@ -812,7 +866,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             prefs.setNameDropEnabled(enabled)
             _isShareModeEnabled.value = enabled
             if (enabled) {
-                _statusToast.value = "NameDrop Share active at ${bleState.value.rssiThreshold} dBm (background ready)"
+                _statusToast.value = "Veylora Pulse active at ${bleState.value.rssiThreshold} dBm (background ready)"
             }
         }
     }
@@ -1128,6 +1182,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 ble.ensureLowLatencyScan()
             } else {
+                activeMediaTransferId = lockedTarget.transferId
                 activeGattTransferInProgress = true
                 GeminiDiagnosticWatcher.startHandshakeWatchdog(
                     context = app,
@@ -1222,6 +1277,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val firstMime = mimeTypes.firstOrNull().orEmpty()
         val isVideo = firstMime.startsWith("video/") || MediaStorageHelper.isVideoUri(app, uris.first(), firstMime)
         val kindWord = if (isVideo) "video" else "photo"
+        val qualified = ble.getBestQualifiedNameDropPeer(requireThreshold = true)
         _externalShareSession.value = ExternalShareSession(
             uris = uris,
             mimeTypes = mimeTypes,
@@ -1232,6 +1288,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             isSharing = false,
             progress = 0f,
             isSharedComplete = false,
+            targetDeviceName = qualified?.displayName,
+            targetDeviceAddress = qualified?.address,
+            targetRssi = qualified?.rssi,
             statusMessage = "Hold this phone against another phone to share $kindWord"
         )
         _selectedPhotoUri.value = uris.first()
@@ -1240,15 +1299,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ble.setModes(nameDropEnabled = true, shareEnabled = true, receiveListening = false)
         ble.ensureLowLatencyScan()
         syncBleServiceState()
-
-        val qualified = ble.getBestQualifiedNameDropPeer(requireThreshold = true)
-        if (qualified != null) {
-            executeExternalShareTransfer(
-                targetAddress = qualified.address,
-                peerName = qualified.displayName,
-                peerRssi = qualified.rssi
-            )
-        }
     }
 
     fun triggerExternalShareNow() {
@@ -1312,6 +1362,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 ble.ensureLowLatencyScan()
             } else {
+                activeMediaTransferId = lockedTarget.transferId
                 activeGattTransferInProgress = true
                 _externalShareSession.value = _externalShareSession.value?.copy(
                     isArmed = true,
@@ -1419,7 +1470,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _dropBadgeState.value = _dropBadgeState.value.copy(progress = 0.85f)
             _photoTransferState.value = _photoTransferState.value.copy(progress = 0.85f)
 
-            val savedUri = MediaStorageHelper.saveMediaToGallery(
+            val savedUri = offer.savedGalleryUri ?: MediaStorageHelper.saveMediaToGallery(
                 context = app,
                 mediaBytes = bytes,
                 displayName = offer.fileName,
@@ -1486,38 +1537,43 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // ── Contact Card Actions (Receive Only, Share / Mutual Swap, Dismiss) ────────
 
-    fun shareMyContactNow(): Boolean {
+    fun shareMyContactNow() {
         val currentOffer = _incomingContact.value
         ble.clearCooldownForImmediateShare()
-        val (pushedToPeer, targetLabel) = ble.sendContactToNearestPeer(
-            card = _myContactCard.value,
-            asMutualHandshake = currentOffer != null && !currentOffer.isTestSimulation
-        )
+        viewModelScope.launch {
+            val isReplyHandshake = currentOffer != null &&
+                !currentOffer.isTestSimulation &&
+                currentOffer.deviceAddress != "NEARBY-BLE"
 
-        if (currentOffer != null && !currentOffer.isTestSimulation && currentOffer.deviceAddress != "NEARBY-BLE") {
-            ble.setModes(
-                nameDropEnabled = bleState.value.isNameDropEnabled,
-                shareEnabled = _isShareModeEnabled.value,
-                awaitingMutualShare = false
+            val (pushedToPeer, targetLabel) = ble.sendContactToNearestPeerAsync(
+                card = _myContactCard.value,
+                asMutualHandshake = isReplyHandshake
             )
-            startMutualCardSwap(currentOffer.copy(isSwappedExchange = true))
-            return pushedToPeer
-        }
 
-        ble.setModes(
-            nameDropEnabled = true,
-            shareEnabled = _isShareModeEnabled.value,
-            awaitingMutualShare = true
-        )
-        if (!pushedToPeer) {
-            ble.ensureLowLatencyScan()
+            if (isReplyHandshake && pushedToPeer && currentOffer != null) {
+                ble.setModes(
+                    nameDropEnabled = bleState.value.isNameDropEnabled,
+                    shareEnabled = _isShareModeEnabled.value,
+                    awaitingMutualShare = false
+                )
+                startMutualCardSwap(currentOffer.copy(isSwappedExchange = true))
+                return@launch
+            }
+
+            ble.setModes(
+                nameDropEnabled = true,
+                shareEnabled = _isShareModeEnabled.value,
+                awaitingMutualShare = true
+            )
+            if (!pushedToPeer) {
+                ble.ensureLowLatencyScan()
+            }
+            _statusToast.value = when {
+                pushedToPeer -> "Sent your card to ${targetLabel ?: "peer"} — waiting to swap"
+                isReplyHandshake -> "Hold phones close together to send your card to ${currentOffer?.deviceName ?: "peer"}"
+                else -> "Ready to share — hold this phone against another phone"
+            }
         }
-        _statusToast.value = if (pushedToPeer) {
-            "Sent your card to ${targetLabel ?: "peer"} — waiting to swap"
-        } else {
-            "Ready to share — hold this phone against another phone"
-        }
-        return pushedToPeer
     }
 
     fun receiveOnlyIncomingContact() {
@@ -1658,17 +1714,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val offer = pendingContactAfterSweep ?: IncomingContactOffer(
                     deviceAddress = "NEARBY-BLE",
                     deviceName = matchedName ?: "Nearby Phone",
-                    contact = _myContactCard.value.let {
-                        if (it.isConfigured) it else ContactCard(
-                            displayName = "Alex Mercer",
-                            phoneNumber = "+1 415 555 0194",
-                            email = "alex@namedrop.app",
-                            company = "Studio Design",
-                            fullScreenBackgroundEnabled = true
-                        )
-                    },
+                    contact = ContactCard(
+                        displayName = matchedName ?: "Nearby Phone",
+                        notes = "Connected nearby • Tap Share or Receive Only"
+                    ),
                     rssi = matchedRssi ?: bleState.value.smoothedRssi ?: bleState.value.rssiThreshold,
-                    isTestSimulation = matchedName == null
+                    isTestSimulation = false
                 )
                 pendingContactAfterSweep = null
                 _incomingContact.value = offer
@@ -1730,7 +1781,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         pendingContactAfterSweep = IncomingContactOffer(
             deviceAddress = "TEST-EXACT-SYNC",
-            deviceName = "NameDrop Card Preview",
+            deviceName = "Veylora Card Preview",
             contact = card,
             rssi = bleState.value.rssiThreshold,
             photoBytes = photoBytes,

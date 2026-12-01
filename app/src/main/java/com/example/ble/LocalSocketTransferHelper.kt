@@ -29,18 +29,18 @@ object LocalSocketTransferHelper {
         val serverSocket: ServerSocket
     )
 
-    private const val ACCEPT_TIMEOUT_MS = 12_000
-    private const val IO_TIMEOUT_MS = 18_000
-    private const val CONNECT_TIMEOUT_MS = 2_800
+    private const val ACCEPT_TIMEOUT_MS = 18_000
+    private const val IO_TIMEOUT_MS = 22_000
+    private const val CONNECT_TIMEOUT_MS = 1_800
     private const val MAX_FRAME_BYTES = 16 * 1024 * 1024
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val activeServerJobs = ConcurrentHashMap<String, Job>()
     private val activeSockets = ConcurrentHashMap<String, ServerSocket>()
 
-    fun findLocalIpv4Address(): String? {
+    fun findLocalIpv4Addresses(): List<String> {
         return runCatching {
-            val interfaces = NetworkInterface.getNetworkInterfaces() ?: return null
+            val interfaces = NetworkInterface.getNetworkInterfaces() ?: return emptyList()
             val candidates = mutableListOf<Pair<Int, String>>()
             while (interfaces.hasMoreElements()) {
                 val iface = interfaces.nextElement()
@@ -60,16 +60,20 @@ object LocalSocketTransferHelper {
                     }
                 }
             }
-            candidates.minByOrNull { it.first }?.second
-        }.getOrNull()
+            candidates.sortedBy { it.first }.map { it.second }.distinct().take(3)
+        }.getOrDefault(emptyList())
     }
+
+    fun findLocalIpv4Address(): String? = findLocalIpv4Addresses().firstOrNull()
 
     fun startReceiverServer(
         transferId: String,
-        onFrameReceived: (ByteArray) -> Boolean
+        onFrameReceived: suspend (ByteArray) -> Boolean
     ): ReceiverEndpoint? {
         stopReceiverServer(transferId)
-        val localIp = findLocalIpv4Address() ?: return null
+        val localIps = findLocalIpv4Addresses()
+        if (localIps.isEmpty()) return null
+        val hostList = localIps.joinToString(",")
         val server = runCatching {
             ServerSocket(0).apply {
                 soTimeout = ACCEPT_TIMEOUT_MS
@@ -109,8 +113,8 @@ object LocalSocketTransferHelper {
             }
         }
         activeServerJobs[transferId] = job
-        DebugLogger.log("Socket", "Listening for fast local transfer on $localIp:$port")
-        return ReceiverEndpoint(localIp, port, server)
+        DebugLogger.log("Socket", "Listening for fast local transfer on $hostList:$port")
+        return ReceiverEndpoint(hostList, port, server)
     }
 
     fun stopReceiverServer(transferId: String) {
@@ -125,29 +129,36 @@ object LocalSocketTransferHelper {
         onProgress: (Float) -> Unit
     ): Boolean = withContext(Dispatchers.IO) {
         if (host.isBlank() || port <= 0) return@withContext false
-        runCatching {
-            Socket().use { socket ->
-                socket.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
-                socket.soTimeout = IO_TIMEOUT_MS
-                val output = DataOutputStream(socket.getOutputStream())
-                val input = DataInputStream(socket.getInputStream())
+        val candidates = host.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        for (candidateHost in candidates) {
+            val ok = runCatching {
+                Socket().use { socket ->
+                    socket.connect(InetSocketAddress(candidateHost, port), CONNECT_TIMEOUT_MS)
+                    socket.soTimeout = IO_TIMEOUT_MS
+                    val output = DataOutputStream(socket.getOutputStream())
+                    val input = DataOutputStream(socket.getOutputStream()).let {
+                        DataInputStream(socket.getInputStream())
+                    }
 
-                output.writeInt(frame.size)
-                val chunkSize = 16 * 1024
-                var offset = 0
-                while (offset < frame.size) {
-                    val count = minOf(chunkSize, frame.size - offset)
-                    output.write(frame, offset, count)
-                    offset += count
-                    onProgress((offset.toFloat() / frame.size.toFloat()).coerceIn(0.08f, 0.96f))
+                    output.writeInt(frame.size)
+                    val chunkSize = 16 * 1024
+                    var offset = 0
+                    while (offset < frame.size) {
+                        val count = minOf(chunkSize, frame.size - offset)
+                        output.write(frame, offset, count)
+                        offset += count
+                        onProgress((offset.toFloat() / frame.size.toFloat()).coerceIn(0.08f, 0.96f))
+                    }
+                    output.flush()
+                    val ackOk = input.readBoolean()
+                    DebugLogger.log("Socket", "Fast local transfer sent ${frame.size / 1024} KB to $candidateHost (ack=$ackOk)")
+                    ackOk
                 }
-                output.flush()
-                val ackOk = input.readBoolean()
-                DebugLogger.log("Socket", "Fast local transfer sent ${frame.size / 1024} KB (ack=$ackOk)")
-                ackOk
-            }
-        }.onFailure {
-            DebugLogger.log("Socket", "Local socket unreachable ($host:$port), using BLE fallback: ${it.message}")
-        }.getOrDefault(false)
+            }.onFailure {
+                DebugLogger.log("Socket", "Local socket unreachable ($candidateHost:$port): ${it.message}")
+            }.getOrDefault(false)
+            if (ok) return@withContext true
+        }
+        false
     }
 }

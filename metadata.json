@@ -1,6 +1,6 @@
 {
-  "name": "NameDrop",
-  "description": "Bluetooth Low Energy Contact Card, photo, and video sharing with NameDrop Share, real proximity & receiver acceptance handshake, and Gemini daily updates.",
+  "name": "Veylora",
+  "description": "Veylora (Drop Core): Bluetooth Low Energy Aura Card, photo, and video sharing with Veylora Share, real proximity & receiver acceptance handshake, and Gemini daily updates.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

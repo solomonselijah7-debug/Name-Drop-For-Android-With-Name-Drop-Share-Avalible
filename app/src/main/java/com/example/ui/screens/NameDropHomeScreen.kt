@@ -62,6 +62,10 @@ import com.example.ui.components.IosGroupedSection
 import com.example.ui.components.IosHairlineDivider
 import com.example.ui.components.IosIconBadge
 import com.example.ui.components.LiveRssiSignalMeter
+import com.example.ui.components.LuxuryAmbientBackground
+import com.example.ui.components.LuxuryPrimaryButton
+import com.example.ui.components.LuxuryScreenHeader
+import com.example.ui.components.NameDropBrandMark
 import com.example.ui.components.PhoneTapIllustration
 import com.example.ui.theme.LocalIosColors
 import java.io.File
@@ -86,22 +90,17 @@ fun NameDropHomeScreen(
     val ios = LocalIosColors.current
     val context = LocalContext.current
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ios.background),
-        contentAlignment = Alignment.TopCenter
-    ) {
+    LuxuryAmbientBackground {
         Column(
             modifier = Modifier
                 .widthIn(max = 600.dp)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(contentPadding)
-                .padding(horizontal = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             // Dynamic Island status pill
             Box(
@@ -117,17 +116,20 @@ fun NameDropHomeScreen(
                 )
             }
 
-            Text(
-                text = "NameDrop",
-                style = MaterialTheme.typography.displayLarge,
-                color = ios.labelPrimary
+            LuxuryScreenHeader(
+                title = "Veylora",
+                eyebrow = "Drop Core • Proximity Engine",
+                trailingBadge = if (bleState.isNameDropEnabled) "READY" else "STANDBY",
+                leadingContent = {
+                    NameDropBrandMark(size = 50.dp, showHalo = true)
+                }
             )
 
             // Live Bluetooth / Readiness Alert Banner if Bluetooth or Location turned off later
             AnimatedVisibility(visible = !readiness.canProceedToContactSetup) {
                 Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = ios.red.copy(alpha = 0.12f),
+                    shape = RoundedCornerShape(24.dp),
+                    color = ios.red.copy(alpha = 0.14f),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -152,7 +154,7 @@ fun NameDropHomeScreen(
                                 color = ios.labelPrimary
                             )
                             Text(
-                                text = "NameDrop cannot detect nearby phones until Bluetooth and Location are active.",
+                                text = "Veylora cannot detect nearby phones until Bluetooth and Location are active.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = ios.labelSecondary
                             )
@@ -171,22 +173,22 @@ fun NameDropHomeScreen(
                 }
             }
 
-            // 1. Top Toggle: NameDrop Share (ready in background automatically)
-            IosGroupedSection(header = "NameDrop Share") {
+            // 1. Top Toggle: Veylora Pulse (ready in background automatically)
+            IosGroupedSection(header = "Veylora Pulse") {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                        .padding(horizontal = 18.dp, vertical = 18.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IosIconBadge(
                         icon = Icons.Rounded.Sensors,
                         badgeColor = if (bleState.isNameDropEnabled) ios.green else ios.blue
                     )
-                    Spacer(modifier = Modifier.width(12.dp))
+                    Spacer(modifier = Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (bleState.isNameDropEnabled) "NameDrop Share On" else "NameDrop Share Off",
+                            text = if (bleState.isNameDropEnabled) "Veylora Pulse On" else "Veylora Pulse Off",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = ios.labelPrimary
@@ -198,7 +200,7 @@ fun NameDropHomeScreen(
                                 bleState.isNameDropEnabled ->
                                     "Background ready • Allow Display Over Other Apps for popups"
                                 else ->
-                                    "Turn on to keep NameDrop Share ready automatically"
+                                    "Turn on to keep Veylora Share ready automatically"
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = ios.labelSecondary
@@ -212,39 +214,21 @@ fun NameDropHomeScreen(
                 }
             }
 
-            // 2. Live Preview of the user's Contact Card directly below the top toggle
+            // 2. Live Preview of the user's Aura Card directly below the top toggle
             ContactPosterCard(
                 contact = myCard,
-                headerLabel = "Contact Card",
+                headerLabel = "Aura Card",
                 glowTheme = activeGlowTheme,
                 onPortraitClick = onCustomizeCard
             )
 
-            // 3. Edit button placed right below the Contact Card
-            Button(
+            // 3. Edit button placed right below the Aura Card
+            LuxuryPrimaryButton(
+                text = "Edit Aura Card",
+                icon = Icons.Rounded.Edit,
                 onClick = onCustomizeCard,
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = ios.blue,
-                    contentColor = Color.White
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 52.dp)
-                    .testTag("customize_contact_row")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Edit,
-                    contentDescription = "Edit Contact Card",
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "Edit",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
+                testTag = "customize_contact_row"
+            )
 
             // Live Bluetooth Signal Meter & Controls
             IosGroupedSection(header = "Bluetooth Proximity") {
@@ -300,9 +284,9 @@ fun NameDropHomeScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
+                        .padding(18.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     PhoneTapIllustration()
                     Column(
@@ -464,7 +448,7 @@ fun NameDropHomeScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(104.dp))
+            Spacer(modifier = Modifier.height(120.dp))
         }
     }
 }

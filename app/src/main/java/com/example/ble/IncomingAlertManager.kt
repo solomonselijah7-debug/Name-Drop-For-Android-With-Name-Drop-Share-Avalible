@@ -109,6 +109,17 @@ object IncomingAlertManager {
         }
     }
 
+    private suspend fun resolveOverlayGlowTheme(contactGlow: GlowThemeStyle = GlowThemeStyle.NONE): GlowThemeStyle {
+        val mode = runCatching { NameDropApp.prefsRepository.glowPreviewMode.first() }
+            .getOrDefault(GlowPreviewMode.FORCE_WHITE_PINK_BLUE)
+        val resolved = YearlyUpdateSchedule.resolveActiveGlowTheme(mode)
+        return when {
+            resolved != GlowThemeStyle.NONE -> resolved
+            contactGlow != GlowThemeStyle.NONE -> contactGlow
+            else -> GlowThemeStyle.WHITE_PINK_BLUE
+        }
+    }
+
     fun triggerBackgroundProximityLaunch(
         context: Context,
         peerName: String,
@@ -119,8 +130,8 @@ object IncomingAlertManager {
         GeminiDiagnosticWatcher.onOverlayLaunchAttempt()
 
         if (Settings.canDrawOverlays(context)) {
-            mainHandler.post {
-                val glow = YearlyUpdateSchedule.resolveActiveGlowTheme(GlowPreviewMode.AUTO_LOCAL_DATE)
+            scope.launch {
+                val glow = resolveOverlayGlowTheme()
                 val mounted = showAnimatedOverlay(
                     context = context,
                     glowTheme = glow,
@@ -186,8 +197,8 @@ object IncomingAlertManager {
             kind = "contact"
         )
         if (Settings.canDrawOverlays(context)) {
-            mainHandler.post {
-                val glow = YearlyUpdateSchedule.resolveActiveGlowTheme(GlowPreviewMode.AUTO_LOCAL_DATE)
+            scope.launch {
+                val glow = resolveOverlayGlowTheme(contact.glowAccent)
                 val shown = showAnimatedOverlay(
                     context = context,
                     glowTheme = glow,
@@ -242,8 +253,8 @@ object IncomingAlertManager {
         val title = if (isGroup) "Group $kindLabel from $senderName" else "$kindLabel from $senderName"
         val intent = buildLaunchIntent(context, senderName, -44, "media")
         if (Settings.canDrawOverlays(context)) {
-            mainHandler.post {
-                val glow = YearlyUpdateSchedule.resolveActiveGlowTheme(GlowPreviewMode.AUTO_LOCAL_DATE)
+            scope.launch {
+                val glow = resolveOverlayGlowTheme()
                 val shown = showAnimatedOverlay(
                     context = context,
                     glowTheme = glow,
@@ -350,7 +361,7 @@ object IncomingAlertManager {
             lateinit var sweepView: InOverlaySweepStageView
             sweepView = InOverlaySweepStageView(
                 context = appCtx,
-                glowTheme = if (payload is InOverlayPayload.ProximityContact) glowTheme else GlowThemeStyle.NONE,
+                glowTheme = glowTheme,
                 onAnimationFinished = {
                     if (activeOverlayToken != token) return@InOverlaySweepStageView
                     sweepView.visibility = View.GONE
@@ -492,6 +503,7 @@ object IncomingAlertManager {
         onDismissAction: () -> Unit
     ): LinearLayout {
         val strokeColor = when {
+            glowTheme == GlowThemeStyle.WHITE_PINK_BLUE -> "#FF6EC7"
             payload is InOverlayPayload.ProximityContact && glowTheme == GlowThemeStyle.GREEN_GLOW -> "#34C759"
             payload is InOverlayPayload.ProximityContact && glowTheme == GlowThemeStyle.PURPLE_SURROUNDED -> "#AF52DE"
             payload is InOverlayPayload.ProximityContact && glowTheme == GlowThemeStyle.RED_EDGE -> "#FF3B30"
@@ -500,7 +512,7 @@ object IncomingAlertManager {
 
         val container = LinearLayout(appCtx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20f), dp(18f), dp(20f), dp(18f))
+            setPadding(dp(22f), dp(20f), dp(22f), dp(20f))
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#FC111827"))
                 cornerRadius = dp(28f).toFloat()
@@ -608,7 +620,7 @@ object IncomingAlertManager {
                         scope.launch {
                             val myCard = runCatching { NameDropApp.prefsRepository.contactCard.first() }
                                 .getOrDefault(ContactCard())
-                            val (ok, target) = NameDropApp.bleManager.sendContactToNearestPeer(
+                            val (ok, target) = NameDropApp.bleManager.sendContactToNearestPeerAsync(
                                 card = myCard,
                                 asMutualHandshake = true
                             )
@@ -860,7 +872,7 @@ object IncomingAlertManager {
                             is BluetoothLeManager.BleEvent.PhotoOfferReceived -> {
                                 if (evt.transferId == null || evt.transferId == payload.transferId) {
                                     ring.updateProgress(0.85f, sharing = true, done = false)
-                                    val savedUri = MediaStorageHelper.saveMediaToGallery(
+                                    val savedUri = evt.savedGalleryUri ?: MediaStorageHelper.saveMediaToGallery(
                                         context = appCtx,
                                         mediaBytes = evt.photoBytes,
                                         displayName = evt.fileName,
@@ -953,7 +965,7 @@ object IncomingAlertManager {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_ALERTS)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_namedrop_notification)
             .setContentTitle(title)
             .setContentText(body)
             .setPriority(NotificationCompat.PRIORITY_HIGH)

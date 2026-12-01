@@ -75,6 +75,10 @@ class NameDropLogicTest {
         )
 
         assertEquals(
+            GlowThemeStyle.WHITE_PINK_BLUE,
+            YearlyUpdateSchedule.resolveActiveGlowTheme(GlowPreviewMode.FORCE_WHITE_PINK_BLUE, "America/Los_Angeles", nov26Morning)
+        )
+        assertEquals(
             GlowThemeStyle.PURPLE_SURROUNDED,
             YearlyUpdateSchedule.resolveActiveGlowTheme(GlowPreviewMode.FORCE_NOV_27_PURPLE, "America/Los_Angeles", nov26Morning)
         )
@@ -271,37 +275,63 @@ class NameDropLogicTest {
     }
 
     @Test
-    fun `verified peer qualification rejects non-NameDrop BLE devices and far signals`() {
+    fun `verified peer qualification rejects non-NameDrop BLE devices, single-packet noise, and far signals`() {
         assertTrue(
             BluetoothLeManager.isQualifiedSharePeer(
                 isNameDropPeer = true,
-                smoothedRssi = -44,
-                threshold = -48,
-                ageMs = 1200L
+                smoothedRssi = -40,
+                threshold = -42,
+                ageMs = 1200L,
+                sampleCount = 2,
+                latestRssi = -41
             )
         )
         assertFalse(
             BluetoothLeManager.isQualifiedSharePeer(
                 isNameDropPeer = false,
                 smoothedRssi = -35,
-                threshold = -48,
-                ageMs = 500L
+                threshold = -42,
+                ageMs = 500L,
+                sampleCount = 3
+            )
+        )
+        // Single-packet RSSI spike must not auto-trigger from afar
+        assertFalse(
+            BluetoothLeManager.isQualifiedSharePeer(
+                isNameDropPeer = true,
+                smoothedRssi = -38,
+                threshold = -42,
+                ageMs = 200L,
+                sampleCount = 1
+            )
+        )
+        // Sudden drop away from phone in latest sample rejects trigger
+        assertFalse(
+            BluetoothLeManager.isQualifiedSharePeer(
+                isNameDropPeer = true,
+                smoothedRssi = -41,
+                threshold = -42,
+                ageMs = 200L,
+                sampleCount = 3,
+                latestRssi = -54
             )
         )
         assertFalse(
             BluetoothLeManager.isQualifiedSharePeer(
                 isNameDropPeer = true,
                 smoothedRssi = -62,
-                threshold = -48,
-                ageMs = 500L
+                threshold = -42,
+                ageMs = 500L,
+                sampleCount = 3
             )
         )
         assertFalse(
             BluetoothLeManager.isQualifiedSharePeer(
                 isNameDropPeer = true,
-                smoothedRssi = -42,
-                threshold = -48,
-                ageMs = 15_000L
+                smoothedRssi = -40,
+                threshold = -42,
+                ageMs = 15_000L,
+                sampleCount = 3
             )
         )
         assertEquals(
@@ -311,15 +341,22 @@ class NameDropLogicTest {
     }
 
     @Test
-    fun `ble chunk protocol frame header parser computes exact length and v1_3_5 whats new exists`() {
+    fun `ble chunk protocol frame header parser computes exact length and v1_3_6 whats new exists`() {
         val sampleHeader = byteArrayOf(
             0, 0, 0, 12, // headerLen = 12
             0, 0, 0, 20  // binaryLen = 20
         ) + ByteArray(32)
         assertEquals(8 + 12 + 20, BleChunkProtocol.expectedTotalFrameLength(sampleHeader))
         assertEquals(null, BleChunkProtocol.expectedTotalFrameLength(byteArrayOf(0, 0, 0)))
+        // Corrupt oversized header should return null
+        val corruptHeader = byteArrayOf(0x0F, 0x00, 0x00, 0x00, 0, 0, 0, 1)
+        assertEquals(null, BleChunkProtocol.expectedTotalFrameLength(corruptHeader))
 
+        assertTrue(WhatsNewCatalog.highlights.any { it.badgeText == "v1.3.6" })
         assertTrue(WhatsNewCatalog.highlights.any { it.badgeText == "v1.3.5" })
         assertTrue(WhatsNewCatalog.highlights.any { it.badgeText == "v1.3.4" })
+        assertEquals("Veylora", com.example.model.NavTab.NAME_DROP.label)
+        assertEquals("Sandbox", com.example.model.NavTab.TEST.label)
+        assertEquals("Horizon", com.example.model.NavTab.UPDATES.label)
     }
 }

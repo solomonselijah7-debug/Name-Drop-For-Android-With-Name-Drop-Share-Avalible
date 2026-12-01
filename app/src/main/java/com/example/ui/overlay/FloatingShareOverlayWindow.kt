@@ -24,12 +24,15 @@ import android.widget.TextView
 import com.example.MainActivity
 import com.example.NameDropApp
 import com.example.ai.GeminiDiagnosticWatcher
+import com.example.ai.YearlyUpdateSchedule
 import com.example.data.DebugLogger
+import com.example.model.GlowPreviewMode
 import com.example.model.GlowThemeStyle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -84,7 +87,7 @@ object FloatingShareOverlayWindow {
 
             val card = LinearLayout(appCtx).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(20f), dp(18f), dp(20f), dp(18f))
+                setPadding(dp(22f), dp(20f), dp(22f), dp(20f))
                 background = GradientDrawable().apply {
                     setColor(Color.parseColor("#FCFFFFFF"))
                     cornerRadius = dp(28f).toFloat()
@@ -408,10 +411,21 @@ object FloatingShareOverlayWindow {
 
                     if (st.playSweepOverlay && !sweepActive) {
                         sweepActive = true
+                        val mode = runCatching { NameDropApp.prefsRepository.glowPreviewMode.first() }
+                            .getOrDefault(GlowPreviewMode.FORCE_WHITE_PINK_BLUE)
+                        val resolvedGlow = YearlyUpdateSchedule.resolveActiveGlowTheme(mode).let { theme ->
+                            if (theme != GlowThemeStyle.NONE) {
+                                theme
+                            } else {
+                                runCatching { NameDropApp.prefsRepository.contactCard.first().glowAccent }
+                                    .getOrDefault(GlowThemeStyle.WHITE_PINK_BLUE)
+                                    .let { if (it == GlowThemeStyle.NONE) GlowThemeStyle.WHITE_PINK_BLUE else it }
+                            }
+                        }
                         sweepHolder.removeAllViews()
                         val sweepView = InOverlaySweepStageView(
                             context = appCtx,
-                            glowTheme = GlowThemeStyle.NONE,
+                            glowTheme = resolvedGlow,
                             onAnimationFinished = {
                                 sweepHolder.visibility = View.GONE
                                 sweepHolder.removeAllViews()

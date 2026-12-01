@@ -164,8 +164,8 @@ fun GeminiIntelligenceSection(
 
             telemetry.lastOverlayResult?.let { overlayLog ->
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = ios.background,
+                    shape = RoundedCornerShape(14.dp),
+                    color = ios.backgroundElevated,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
@@ -188,7 +188,7 @@ fun GeminiIntelligenceSection(
                         .weight(1f)
                         .heightIn(min = 48.dp)
                         .testTag("gemini_test_proximity_button"),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = ios.blue,
                         contentColor = Color.White
@@ -210,7 +210,7 @@ fun GeminiIntelligenceSection(
                         .weight(1f)
                         .heightIn(min = 48.dp)
                         .testTag("gemini_capture_snapshot_button"),
-                    shape = RoundedCornerShape(14.dp)
+                    shape = CircleShape
                 ) {
                     Text(
                         text = "Capture Prompt",

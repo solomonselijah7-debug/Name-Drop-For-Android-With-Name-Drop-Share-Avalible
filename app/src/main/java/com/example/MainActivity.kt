@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -102,7 +103,10 @@ class MainActivity : ComponentActivity() {
         configureAppCheck(this, intent)
 
         volumeControlStream = AudioManager.STREAM_MUSIC
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
         handleIncomingIntent(intent)
 
         setContent {
@@ -375,8 +379,8 @@ class MainActivity : ComponentActivity() {
                         incomingPhoto?.let { offer ->
                             ModalBottomSheet(
                                 onDismissRequest = viewModel::declineIncomingPhoto,
-                                containerColor = Color.White,
-                                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+                                containerColor = ios.cardBottom,
+                                shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
                             ) {
                                 Column(
                                     modifier = Modifier
@@ -395,12 +399,12 @@ class MainActivity : ComponentActivity() {
                                     Text(
                                         text = kindTitle,
                                         style = MaterialTheme.typography.headlineMedium,
-                                        color = Color.Black
+                                        color = ios.labelPrimary
                                     )
                                     Text(
                                         text = "From ${offer.senderName} • ${offer.fileName}",
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = Color(0xFF6C6C70)
+                                        color = ios.labelSecondary
                                     )
 
                                     offer.photoBytes?.let { bytes ->
@@ -465,8 +469,8 @@ class MainActivity : ComponentActivity() {
                                                 .testTag("incoming_photo_decline_button"),
                                             shape = CircleShape,
                                             colors = ButtonDefaults.buttonColors(
-                                                containerColor = Color(0xFFF2F2F7),
-                                                contentColor = Color(0xFFFF3B30)
+                                                containerColor = ios.secondaryFill,
+                                                contentColor = ios.red
                                             )
                                         ) {
                                             Text("Decline", fontWeight = FontWeight.SemiBold)
@@ -507,8 +511,8 @@ class MainActivity : ComponentActivity() {
                                     }
                                 },
                                 sheetState = extSheetState,
-                                containerColor = Color.White,
-                                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+                                containerColor = ios.cardBottom,
+                                shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
                             ) {
                                 Column(
                                     modifier = Modifier
@@ -533,10 +537,10 @@ class MainActivity : ComponentActivity() {
                                             modifier = Modifier.size(28.dp)
                                         )
                                         Text(
-                                            text = "NameDrop Share",
+                                            text = "Veylora Share",
                                             style = MaterialTheme.typography.headlineSmall,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color.Black
+                                            color = ios.labelPrimary
                                         )
                                     }
 
@@ -546,7 +550,7 @@ class MainActivity : ComponentActivity() {
                                         color = when {
                                             session.isSharedComplete -> IosGreen
                                             session.isSharing || session.isAwaitingAcceptance -> IosBlue
-                                            else -> Color(0xFF1C1C1E)
+                                            else -> ios.labelPrimary
                                         }
                                     )
 
@@ -627,10 +631,10 @@ class MainActivity : ComponentActivity() {
                                                 session.targetDeviceName != null ->
                                                     "Target: ${session.targetDeviceName} (${session.targetRssi ?: "--"} dBm)"
                                                 else ->
-                                                    "Searching for nearby NameDrop device..."
+                                                    "Searching for nearby Veylora device..."
                                             },
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = if (session.isSharedComplete) IosGreen else Color(0xFF6C6C70)
+                                            color = if (session.isSharedComplete) IosGreen else ios.labelSecondary
                                         )
                                     }
 
@@ -646,8 +650,8 @@ class MainActivity : ComponentActivity() {
                                                 .testTag("external_share_cancel_button"),
                                             shape = CircleShape,
                                             colors = ButtonDefaults.buttonColors(
-                                                containerColor = Color(0xFFF2F2F7),
-                                                contentColor = Color.Black
+                                                containerColor = ios.secondaryFill,
+                                                contentColor = ios.labelPrimary
                                             )
                                         ) {
                                             Text("Cancel", fontWeight = FontWeight.SemiBold)
@@ -705,10 +709,11 @@ class MainActivity : ComponentActivity() {
                     PerimeterSweepOverlay(
                         isVisible = sweepTarget != SweepTarget.NONE,
                         audioPositionProviderMs = viewModel::getChimePositionMs,
-                        glowTheme = if (sweepTarget == SweepTarget.TEST_GLOW_UP_PREVIEW) {
-                            previewGlowOverride ?: activeGlowTheme
-                        } else {
-                            GlowThemeStyle.NONE
+                        glowTheme = when {
+                            sweepTarget == SweepTarget.TEST_GLOW_UP_PREVIEW -> previewGlowOverride ?: activeGlowTheme
+                            activeGlowTheme != GlowThemeStyle.NONE -> activeGlowTheme
+                            myCard.glowAccent != GlowThemeStyle.NONE -> myCard.glowAccent
+                            else -> GlowThemeStyle.WHITE_PINK_BLUE
                         },
                         onSweepComplete = viewModel::onPerimeterSweepFinished
                     )

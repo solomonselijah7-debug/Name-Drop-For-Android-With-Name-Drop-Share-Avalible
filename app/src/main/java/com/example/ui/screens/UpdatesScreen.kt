@@ -57,6 +57,8 @@ import com.example.ui.components.IosActionRow
 import com.example.ui.components.IosGroupedSection
 import com.example.ui.components.IosHairlineDivider
 import com.example.ui.components.IosStatusPillBadge
+import com.example.ui.components.LuxuryAmbientBackground
+import com.example.ui.components.LuxuryScreenHeader
 import com.example.ui.theme.LocalIosColors
 
 @Composable
@@ -90,33 +92,29 @@ fun UpdatesScreen(
 
     val displayGlow = if (activeGlowTheme != GlowThemeStyle.NONE) activeGlowTheme else todayUpdate.glowTheme
     val glowAccentColor = when (displayGlow) {
+        GlowThemeStyle.WHITE_PINK_BLUE -> Color(0xFFFF6EC7)
         GlowThemeStyle.RED_EDGE -> ios.red
         GlowThemeStyle.GREEN_GLOW -> ios.green
         GlowThemeStyle.PURPLE_SURROUNDED -> Color(0xFFAF52DE)
         GlowThemeStyle.NONE -> ios.blue
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ios.background),
-        contentAlignment = Alignment.TopCenter
-    ) {
+    LuxuryAmbientBackground {
         Column(
             modifier = Modifier
                 .widthIn(max = 600.dp)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(contentPadding)
-                .padding(horizontal = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            Text(
-                text = "Updates",
-                style = MaterialTheme.typography.displayLarge,
-                color = ios.labelPrimary
+            LuxuryScreenHeader(
+                title = "Horizon",
+                eyebrow = "Drop Core • Daily Glow & Engine",
+                trailingBadge = versionLabel
             )
 
             IosGroupedSection(header = "Installed App Release") {
@@ -133,11 +131,7 @@ fun UpdatesScreen(
             }
 
             // Active Local-Date & Daily Edition Card
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = ios.card,
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            IosGroupedSection {
                 Column(
                     modifier = Modifier.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -224,7 +218,7 @@ fun UpdatesScreen(
                                 val targetGlow = if (displayGlow != GlowThemeStyle.NONE) {
                                     displayGlow
                                 } else {
-                                    GlowThemeStyle.GREEN_GLOW
+                                    GlowThemeStyle.WHITE_PINK_BLUE
                                 }
                                 onPreviewActiveGlow(targetGlow)
                             },
@@ -373,6 +367,7 @@ fun UpdatesScreen(
                     Spacer(modifier = Modifier.height(8.dp))
                     monthEntries.forEachIndexed { i, entry ->
                         val entryColor = when (entry.glowTheme) {
+                            GlowThemeStyle.WHITE_PINK_BLUE -> Color(0xFFFF6EC7)
                             GlowThemeStyle.RED_EDGE -> ios.red
                             GlowThemeStyle.GREEN_GLOW -> ios.green
                             GlowThemeStyle.PURPLE_SURROUNDED -> Color(0xFFAF52DE)
@@ -412,7 +407,7 @@ fun UpdatesScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(104.dp))
+            Spacer(modifier = Modifier.height(120.dp))
         }
     }
 }

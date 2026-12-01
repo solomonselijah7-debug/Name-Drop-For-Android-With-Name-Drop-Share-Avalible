@@ -71,6 +71,9 @@ import com.example.model.PermissionReadinessState
 import com.example.ui.components.IosActionRow
 import com.example.ui.components.IosGroupedSection
 import com.example.ui.components.IosHairlineDivider
+import com.example.ui.components.LuxuryAmbientBackground
+import com.example.ui.components.LuxuryPrimaryButton
+import com.example.ui.components.NameDropBrandMark
 import com.example.ui.theme.IosIndigo
 import com.example.ui.theme.IosOrange
 import com.example.ui.theme.IosPurple
@@ -198,13 +201,10 @@ fun PermissionsSetupScreen(
         }
     }
 
-    Box(
+    LuxuryAmbientBackground(
         modifier = Modifier
-            .fillMaxSize()
-            .background(ios.background)
             .statusBarsPadding()
-            .navigationBarsPadding(),
-        contentAlignment = Alignment.TopCenter
+            .navigationBarsPadding()
     ) {
         Column(
             modifier = Modifier
@@ -222,22 +222,9 @@ fun PermissionsSetupScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(ios.blue),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.BluetoothSearching,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(26.dp)
-                            )
-                        }
+                        NameDropBrandMark(size = 54.dp, showHalo = true)
                         Column {
                             Text(
                                 text = "STEP 1 OF 2 • DEVICE READINESS",
@@ -285,8 +272,8 @@ fun PermissionsSetupScreen(
 
                 // Required Readiness Group
                 IosGroupedSection(
-                    header = "Required Before Contact Setup",
-                    footer = "Bluetooth ON, Nearby Devices, and Location are mandatory so holding two phones together detects proximity and plays the Name Drop sweep."
+                    header = "Required Before Aura Card Setup",
+                    footer = "Bluetooth ON, Nearby Devices, and Location are mandatory so holding two phones together detects proximity and plays the Veylora Drop sweep."
                 ) {
                     IosActionRow(
                         title = "Bluetooth Power",
@@ -418,9 +405,9 @@ fun PermissionsSetupScreen(
                     IosActionRow(
                         title = "Display Over Other Apps",
                         subtitle = if (readiness.canDrawOverlays) {
-                            "Contact Cards can pop up while using other apps"
+                            "Aura Cards can pop up while using other apps"
                         } else {
-                            "Optional — without this, Name Drop works while open on screen"
+                            "Optional — without this, Veylora works while open on screen"
                         },
                         icon = Icons.Rounded.Layers,
                         badgeColor = ios.blue,
@@ -522,8 +509,8 @@ fun PermissionsSetupScreen(
 
             // Bottom Sticky Continue Gate
             Surface(
-                color = ios.card,
-                shadowElevation = 8.dp,
+                color = ios.cardBottom,
+                shadowElevation = 12.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -533,127 +520,106 @@ fun PermissionsSetupScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Button(
-                        onClick = onContinueToContactSetup,
+                    LuxuryPrimaryButton(
+                        text = if (readiness.canProceedToContactSetup) {
+                            stringResource(R.string.permissions_continue_button)
+                        } else {
+                            "Enable Bluetooth & Location First"
+                        },
+                        icon = if (readiness.canProceedToContactSetup) Icons.Rounded.CheckCircle else null,
                         enabled = readiness.canProceedToContactSetup,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 54.dp)
-                            .testTag("continue_to_contact_setup_button"),
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = ios.blue,
-                            contentColor = Color.White,
-                            disabledContainerColor = ios.secondaryFill,
-                            disabledContentColor = ios.labelSecondary
-                        )
-                    ) {
-                        if (readiness.canProceedToContactSetup) {
-                            Icon(
-                                imageVector = Icons.Rounded.CheckCircle,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                        }
-                        Text(
-                            text = if (readiness.canProceedToContactSetup) {
-                                stringResource(R.string.permissions_continue_button)
-                            } else {
-                                "Enable Bluetooth & Location First"
-                            },
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
+                        onClick = onContinueToContactSetup,
+                        testTag = "continue_to_contact_setup_button"
+                    )
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = if (readiness.canProceedToContactSetup) {
-                                "Required permissions active — ready for Contact Setup"
-                            } else {
-                                "All 4 items in Required section must be green"
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (readiness.canProceedToContactSetup) ios.green else ios.labelSecondary,
-                            modifier = Modifier.weight(1f)
-                        )
-                        TextButton(
-                            onClick = onRefreshReadiness,
-                            modifier = Modifier.testTag("refresh_permissions_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Refresh,
-                                contentDescription = "Re-check permissions",
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Re-check")
-                        }
-                    }
-
+                    Text(
+                        text = if (readiness.canProceedToContactSetup) {
+                            "Required permissions active — ready for Aura Card Setup"
+                        } else {
+                            "All 4 items in Required section must be green"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (readiness.canProceedToContactSetup) ios.green else ios.labelSecondary,
+                        modifier = Modifier.weight(1f)
+                    )
                     TextButton(
-                        onClick = onShowBluetoothPromptAgain,
-                        modifier = Modifier.testTag("cant_use_bluetooth_button")
+                        onClick = onRefreshReadiness,
+                        modifier = Modifier.testTag("refresh_permissions_button")
                     ) {
-                        Text(
-                            text = if (!readiness.isBluetoothSupported) {
-                                "No Bluetooth Hardware Detected — Enter Test Mode"
-                            } else {
-                                "Device can't use Bluetooth? Switch to Test Mode Only"
-                            },
-                            color = ios.blue,
-                            style = MaterialTheme.typography.labelLarge
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = "Re-check permissions",
+                            modifier = Modifier.size(16.dp)
                         )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Re-check")
                     }
+                }
+
+                TextButton(
+                    onClick = onShowBluetoothPromptAgain,
+                    modifier = Modifier.testTag("cant_use_bluetooth_button")
+                ) {
+                    Text(
+                        text = if (!readiness.isBluetoothSupported) {
+                            "No Bluetooth Hardware Detected — Enter Aether Sandbox"
+                        } else {
+                            "Device can't use Bluetooth? Switch to Aether Sandbox"
+                        },
+                        color = ios.blue,
+                        style = MaterialTheme.typography.labelLarge
+                    )
                 }
             }
         }
     }
+}
 
-    if (showBluetoothPrompt) {
-        AlertDialog(
-            onDismissRequest = {},
-            icon = {
-                Icon(
-                    imageVector = Icons.Rounded.BluetoothSearching,
-                    contentDescription = null,
-                    tint = ios.blue,
-                    modifier = Modifier.size(34.dp)
-                )
-            },
-            title = {
-                Text(
-                    text = "Can your device use Bluetooth?",
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Text(
-                    text = "Tap Yes to enable all required Bluetooth, Location, and overlay permissions for real phone-to-phone Name Drops.\n\nTap No if this device cannot use Bluetooth — you will go straight into the app with Test Mode unlocked."
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = onBluetoothPromptYes,
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = ios.blue),
-                    modifier = Modifier.testTag("bt_prompt_yes_button")
-                ) {
-                    Text("Yes", color = Color.White, fontWeight = FontWeight.SemiBold)
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = onBluetoothPromptNo,
-                    modifier = Modifier.testTag("bt_prompt_no_button")
-                ) {
-                    Text("No (Test Mode Only)", color = ios.orange, fontWeight = FontWeight.SemiBold)
-                }
+if (showBluetoothPrompt) {
+    AlertDialog(
+        onDismissRequest = {},
+        icon = {
+            Icon(
+                imageVector = Icons.Rounded.BluetoothSearching,
+                contentDescription = null,
+                tint = ios.blue,
+                modifier = Modifier.size(34.dp)
+            )
+        },
+        title = {
+            Text(
+                text = "Can your device use Bluetooth?",
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Text(
+                text = "Tap Yes to enable all required Bluetooth, Location, and overlay permissions for real phone-to-phone Veylora drops.\n\nTap No if this device cannot use Bluetooth — you will go straight into Aether Sandbox."
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = onBluetoothPromptYes,
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(containerColor = ios.blue),
+                modifier = Modifier.testTag("bt_prompt_yes_button")
+            ) {
+                Text("Yes", color = Color.White, fontWeight = FontWeight.SemiBold)
             }
-        )
-    }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onBluetoothPromptNo,
+                modifier = Modifier.testTag("bt_prompt_no_button")
+            ) {
+                Text("No (Aether Sandbox)", color = ios.orange, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    )
+}
 }

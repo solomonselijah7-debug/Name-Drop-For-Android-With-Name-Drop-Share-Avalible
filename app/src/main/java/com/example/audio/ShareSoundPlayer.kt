@@ -26,6 +26,7 @@ class ShareSoundPlayer(private val context: Context) {
 
     companion object {
         const val CHIME_DURATION_MS = 4250L
+        const val SWEEP_ANIMATION_DURATION_MS = 4850L
     }
 
     private val appContext = context.applicationContext

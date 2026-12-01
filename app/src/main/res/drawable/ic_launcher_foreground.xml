@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/namedrop_app_icon_clean"
+        android:drawable="@drawable/img_namedrop_logo"
         android:gravity="center" />
 </layer-list>

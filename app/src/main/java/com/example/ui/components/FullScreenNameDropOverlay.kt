@@ -113,10 +113,22 @@ fun FullScreenNameDropOverlay(
     }
 
     val glowColor = when (resolvedGlow) {
+        GlowThemeStyle.WHITE_PINK_BLUE -> Color(0xFFFF6EC7)
         GlowThemeStyle.RED_EDGE -> Color(0xFFFF3B30)
         GlowThemeStyle.GREEN_GLOW -> Color(0xFF34C759)
         GlowThemeStyle.PURPLE_SURROUNDED -> Color(0xFFAF52DE)
         GlowThemeStyle.NONE -> Color.Transparent
+    }
+    val whitePinkBlueBrush = remember {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color(0xFFFFFFFF),
+                Color(0xFFFF6EC7),
+                Color(0xFF2E90FA),
+                Color(0xFFFF6EC7),
+                Color(0xFFFFFFFF)
+            )
+        )
     }
 
     val baseBg = Color(contact.backgroundColorHex)
@@ -223,8 +235,18 @@ fun FullScreenNameDropOverlay(
                 )
         )
 
-        // Outer-edge Glow border (Red Glow / Green Glow / Purple Surrounded Glow)
-        if (resolvedGlow != GlowThemeStyle.NONE) {
+        // Outer-edge Glow border (White • Pink • Blue / Red / Green / Purple Surrounded Glow)
+        if (resolvedGlow == GlowThemeStyle.WHITE_PINK_BLUE) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .border(
+                        width = 6.dp,
+                        brush = whitePinkBlueBrush,
+                        shape = RoundedCornerShape(28.dp)
+                    )
+            )
+        } else if (resolvedGlow != GlowThemeStyle.NONE) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -252,14 +274,15 @@ fun FullScreenNameDropOverlay(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = Color.White.copy(alpha = 0.16f)
+                    color = Color.Black.copy(alpha = 0.36f),
+                    modifier = Modifier.border(0.75.dp, Color.White.copy(alpha = 0.22f), CircleShape)
                 ) {
                     Text(
                         text = when {
                             isAwaitingMutualShare -> "Hold together to swap cards..."
                             offer.isSwappedExchange -> "Swapped Contact (${offer.rssi} dBm)"
                             offer.isReceiveOnlyMode -> "Received • Receive Only"
-                            offer.isTestSimulation -> "NameDrop"
+                            offer.isTestSimulation -> "Veylora"
                             offer.deviceAddress == "NEARBY-BLE" -> "${offer.deviceName} (${offer.rssi} dBm)"
                             else -> "Contact Received (${offer.rssi} dBm)"
                         },
@@ -275,12 +298,13 @@ fun FullScreenNameDropOverlay(
                     modifier = Modifier
                         .size(48.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.18f))
+                        .background(Color.Black.copy(alpha = 0.36f))
+                        .border(0.75.dp, Color.White.copy(alpha = 0.22f), CircleShape)
                         .testTag("fullscreen_card_close_button")
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "Close NameDrop Card",
+                        contentDescription = "Close Aura Card",
                         tint = Color.White
                     )
                 }
@@ -342,10 +366,26 @@ fun FullScreenNameDropOverlay(
                     .size(204.dp)
                     .clip(CircleShape)
                     .background(Color.White.copy(alpha = 0.16f))
-                    .border(
-                        width = 3.dp,
-                        color = if (resolvedGlow != GlowThemeStyle.NONE) glowColor else Color.White.copy(alpha = 0.55f),
-                        shape = CircleShape
+                    .then(
+                        when (resolvedGlow) {
+                            GlowThemeStyle.WHITE_PINK_BLUE -> Modifier.border(
+                                width = 3.5.dp,
+                                brush = whitePinkBlueBrush,
+                                shape = CircleShape
+                            )
+
+                            GlowThemeStyle.NONE -> Modifier.border(
+                                width = 3.dp,
+                                color = Color.White.copy(alpha = 0.55f),
+                                shape = CircleShape
+                            )
+
+                            else -> Modifier.border(
+                                width = 3.dp,
+                                color = glowColor,
+                                shape = CircleShape
+                            )
+                        }
                     ),
                 contentAlignment = Alignment.Center
             ) {
@@ -639,7 +679,7 @@ fun MutualCardSwapOverlay(
                     color = Color.White,
                     fontWeight = FontWeight.Bold
                 )
-                Text("Sending via NameDrop Swap", color = Color.White.copy(alpha = 0.78f))
+                Text("Sending via Veylora Swap", color = Color.White.copy(alpha = 0.78f))
             }
         }
 

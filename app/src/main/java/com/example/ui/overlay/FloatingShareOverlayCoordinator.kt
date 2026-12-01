@@ -29,9 +29,9 @@ import kotlinx.coroutines.withContext
 data class OverlayShareUiState(
     val isActive: Boolean = false,
     val isStaging: Boolean = false,
-    val title: String = "NameDrop Share",
+    val title: String = "Veylora Share",
     val statusMessage: String = "Hold this phone against another phone to share photo",
-    val peerLine: String = "Searching for nearby NameDrop device...",
+    val peerLine: String = "Searching for nearby Veylora device...",
     val progress: Float = 0f,
     val isArmed: Boolean = false,
     val isAwaitingAcceptance: Boolean = false,
@@ -117,7 +117,7 @@ object FloatingShareOverlayCoordinator {
         val discoveredLine = state.targetDeviceName?.let { name ->
             val rssiLabel = state.targetRssi?.let { " ($it dBm)" } ?: ""
             "Ready target: $name$rssiLabel"
-        } ?: "Searching for nearby NameDrop device..."
+        } ?: "Searching for nearby Veylora device..."
         return state.copy(
             isArmed = true,
             isAwaitingAcceptance = false,
@@ -147,7 +147,7 @@ object FloatingShareOverlayCoordinator {
     }
 
     fun buildUnreadableShareErrorState(
-        title: String = "NameDrop Share",
+        title: String = "Veylora Share",
         message: String,
         peerLine: String
     ): OverlayShareUiState {
@@ -188,7 +188,7 @@ object FloatingShareOverlayCoordinator {
         _uiState.value = OverlayShareUiState(
             isActive = true,
             isStaging = true,
-            title = if (isMultiple && uris.size > 1) "NameDrop Share (${uris.size})" else "NameDrop Share",
+            title = if (isMultiple && uris.size > 1) "Veylora Share (${uris.size})" else "Veylora Share",
             statusMessage = "Hold this phone against another phone to share $kindWord",
             peerLine = "Preparing $kindWord & Bluetooth proximity...",
             isVideo = isVideo,
@@ -200,7 +200,7 @@ object FloatingShareOverlayCoordinator {
 
     fun showShareErrorState(
         context: Context,
-        title: String = "NameDrop Share",
+        title: String = "Veylora Share",
         message: String,
         peerLine: String
     ) {
@@ -280,7 +280,7 @@ object FloatingShareOverlayCoordinator {
             _uiState.value = OverlayShareUiState(
                 isActive = true,
                 isStaging = false,
-                title = if (isMultiple && uris.size > 1) "NameDrop Share (${uris.size})" else "NameDrop Share",
+                title = if (isMultiple && uris.size > 1) "Veylora Share (${uris.size})" else "Veylora Share",
                 statusMessage = "Unable to read shared $kindWord from gallery",
                 peerLine = "Grant media access or try sharing again",
                 isError = true,
@@ -327,7 +327,7 @@ object FloatingShareOverlayCoordinator {
         _uiState.value = _uiState.value.copy(
             isActive = true,
             isStaging = false,
-            title = if (isMultiple && uris.size > 1) "NameDrop Share (${uris.size})" else "NameDrop Share",
+            title = if (isMultiple && uris.size > 1) "Veylora Share (${uris.size})" else "Veylora Share",
             statusMessage = if (needsBt) {
                 "Turn on Bluetooth & Location to share this $mediaKind"
             } else {
@@ -336,7 +336,7 @@ object FloatingShareOverlayCoordinator {
             peerLine = when {
                 needsBt -> "Bluetooth or Location permission needed"
                 qualified != null -> "Target Ready: ${qualified.displayName} (${qualified.rssi} dBm)"
-                else -> "Searching for nearby NameDrop device..."
+                else -> "Searching for nearby Veylora device..."
             },
             progress = 0f,
             isArmed = false,
@@ -359,9 +359,6 @@ object FloatingShareOverlayCoordinator {
 
         if (!needsBt) {
             startBleDiscovery(appCtx, myGen, receiveListening = false)
-            if (qualified != null) {
-                beginRealTransferRequest(appCtx, qualified, myGen)
-            }
         }
         return true
     }
@@ -550,7 +547,7 @@ object FloatingShareOverlayCoordinator {
                         }
                         current.isReceiveOnlyWaiting -> "Receive Only active — hold near another phone to receive"
                         current.isArmed -> "Hold this phone against another phone..."
-                        else -> "Searching for nearby NameDrop device..."
+                        else -> "Searching for nearby Veylora device..."
                     }
                     _uiState.value = current.copy(
                         peerLine = peerLine,
@@ -558,6 +555,12 @@ object FloatingShareOverlayCoordinator {
                         targetDeviceAddress = if (qualifiedName != null) st.nearestDeviceAddress else null,
                         targetRssi = if (qualifiedName != null) (st.smoothedRssi ?: st.nearestRssi) else null
                     )
+                    if (st.isMatchedPeerReady && current.isArmed && !current.isReceiveOnlyWaiting) {
+                        val target = ble.getBestQualifiedNameDropPeer(requireThreshold = true)
+                        if (target != null) {
+                            beginRealTransferRequest(appCtx, target, myGen)
+                        }
+                    }
                 }
             }
             launch {
@@ -566,7 +569,7 @@ object FloatingShareOverlayCoordinator {
                     when (event) {
                         is BluetoothLeManager.BleEvent.ProximityMatched -> {
                             val current = _uiState.value
-                            if (!transferInFlight && !current.isAwaitingAcceptance &&
+                            if (current.isArmed && !transferInFlight && !current.isAwaitingAcceptance &&
                                 !current.isSharedComplete && !current.isReceiveOnlyWaiting && !current.isReceiveCompleted
                             ) {
                                 val target = ble.getBestQualifiedNameDropPeer(requireThreshold = true)
@@ -596,7 +599,7 @@ object FloatingShareOverlayCoordinator {
                         is BluetoothLeManager.BleEvent.PhotoOfferReceived -> {
                             if (_uiState.value.isReceiveOnlyWaiting || activeIncomingOfferId == event.transferId) {
                                 activeIncomingOfferId = null
-                                val savedUri = MediaStorageHelper.saveMediaToGallery(
+                                val savedUri = event.savedGalleryUri ?: MediaStorageHelper.saveMediaToGallery(
                                     context = appCtx,
                                     mediaBytes = event.photoBytes,
                                     displayName = event.fileName,
@@ -661,7 +664,7 @@ object FloatingShareOverlayCoordinator {
                         }
 
                         is BluetoothLeManager.BleEvent.TransferProgress -> {
-                            if (transferInFlight && (event.transferId == null || event.transferId == activeTransferId)) {
+                            if (transferInFlight && activeTransferId != null && event.transferId == activeTransferId) {
                                 _uiState.value = _uiState.value.copy(
                                     isAwaitingAcceptance = false,
                                     isSharing = true,
@@ -696,7 +699,7 @@ object FloatingShareOverlayCoordinator {
                         }
 
                         is BluetoothLeManager.BleEvent.TransferCompleted -> {
-                            if (transferInFlight && (event.transferId == null || event.transferId == activeTransferId)) {
+                            if (transferInFlight && activeTransferId != null && event.transferId == activeTransferId) {
                                 transferInFlight = false
                                 activeTransferId = null
                                 finishTransfer(appCtx, event.peerName, event.success, event.reason, myGen)
@@ -743,17 +746,7 @@ object FloatingShareOverlayCoordinator {
         }
 
         transferInFlight = true
-        // Track exact transferId emitted via TransferRequested / active state
-        scope.launch {
-            NameDropApp.bleManager.events.first { evt ->
-                if (evt is BluetoothLeManager.BleEvent.TransferRequested && evt.deviceAddress == reqTarget.address) {
-                    activeTransferId = evt.transferId
-                    true
-                } else {
-                    false
-                }
-            }
-        }
+        activeTransferId = reqTarget.transferId
 
         _uiState.value = _uiState.value.copy(
             isArmed = true,
@@ -763,6 +756,7 @@ object FloatingShareOverlayCoordinator {
             isSharedComplete = false,
             isError = false,
             progress = 0f,
+            activeTransferId = reqTarget.transferId,
             targetDeviceName = reqTarget.displayName,
             targetDeviceAddress = reqTarget.address,
             targetRssi = reqTarget.rssi,

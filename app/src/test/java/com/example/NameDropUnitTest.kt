@@ -166,4 +166,13 @@ class NameDropUnitTest {
         assertEquals("Jordan", decoded.senderName)
         assertArrayEquals(sampleVideoBytes, decoded.photoBytes)
     }
+
+    @Test
+    fun `ble chunk protocol roundtrips contact pull request`() {
+        val pullFrame = BleChunkProtocol.encodeContactPullRequest("Maya")
+        val decodedPull = BleChunkProtocol.decodePayload(pullFrame)
+        assertNotNull(decodedPull)
+        assertEquals(BleChunkProtocol.TYPE_CONTACT_PULL_REQUEST, decodedPull!!.type)
+        assertEquals("Maya", decodedPull.senderName)
+    }
 }

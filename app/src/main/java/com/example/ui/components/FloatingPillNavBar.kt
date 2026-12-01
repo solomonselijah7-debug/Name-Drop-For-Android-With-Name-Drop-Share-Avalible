@@ -32,7 +32,6 @@ import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -62,32 +62,52 @@ fun FloatingPillNavBar(
 ) {
     val ios = LocalIosColors.current
     val haptics = LocalHapticFeedback.current
-    val glassBg = if (ios.isDark) {
-        Color(0xEB1C1C1E)
+    val dockBrush = if (ios.isDark) {
+        Brush.verticalGradient(
+            colors = listOf(Color(0xF2151B2B), Color(0xF50B0F19))
+        )
     } else {
-        Color(0xEBFFFFFF)
+        Brush.verticalGradient(
+            colors = listOf(Color(0xF5FFFFFF), Color(0xF5F2F5FC))
+        )
     }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center
     ) {
-        Surface(
+        Box(
             modifier = Modifier
                 .widthIn(max = 600.dp)
                 .fillMaxWidth()
-                .shadow(14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.14f))
-                .border(0.6.dp, ios.separator.copy(alpha = 0.5f), CircleShape),
-            shape = CircleShape,
-            color = glassBg
+                .shadow(
+                    elevation = 24.dp,
+                    shape = CircleShape,
+                    ambientColor = Color.Black.copy(alpha = 0.58f),
+                    spotColor = Color(0xFFFF6EC7).copy(alpha = 0.22f)
+                )
+                .clip(CircleShape)
+                .background(dockBrush)
+                .border(
+                    width = 0.95.dp,
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            ios.specularTop,
+                            Color(0xFFFF6EC7).copy(alpha = if (ios.isDark) 0.22f else 0.10f),
+                            Color(0xFF38BDF8).copy(alpha = if (ios.isDark) 0.24f else 0.10f),
+                            ios.specularBottom
+                        )
+                    ),
+                    shape = CircleShape
+                )
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                    .padding(horizontal = 8.dp, vertical = 7.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -95,13 +115,13 @@ fun FloatingPillNavBar(
                     val isLocked = isTestOnlyMode && tab != NavTab.TEST
                     val selected = tab == selectedTab
                     val activePill by animateColorAsState(
-                        targetValue = if (selected) ios.blue.copy(alpha = 0.14f) else Color.Transparent,
+                        targetValue = if (selected) ios.blue.copy(alpha = 0.22f) else Color.Transparent,
                         label = "tabPill"
                     )
                     val tint by animateColorAsState(
                         targetValue = when {
                             isLocked -> ios.labelSecondary.copy(alpha = 0.45f)
-                            selected -> ios.blue
+                            selected -> if (ios.isDark) Color.White else ios.blue
                             else -> ios.labelSecondary
                         },
                         label = "tabTint"
@@ -123,6 +143,23 @@ fun FloatingPillNavBar(
                             .testTag("nav_${tab.name.lowercase()}")
                             .clip(CircleShape)
                             .background(activePill)
+                            .then(
+                                if (selected) {
+                                    Modifier.border(
+                                        width = 0.85.dp,
+                                        brush = Brush.horizontalGradient(
+                                            colors = listOf(
+                                                Color.White.copy(alpha = 0.36f),
+                                                Color(0xFFFF6EC7).copy(alpha = 0.34f),
+                                                ios.blue.copy(alpha = 0.48f)
+                                            )
+                                        ),
+                                        shape = CircleShape
+                                    )
+                                } else {
+                                    Modifier
+                                }
+                            )
                             .alpha(if (isLocked) 0.55f else 1f)
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
@@ -138,13 +175,14 @@ fun FloatingPillNavBar(
                         Icon(
                             imageVector = icon,
                             contentDescription = if (isLocked) "${tab.label} (Locked in Test Mode)" else tab.label,
-                            tint = tint,
+                            tint = if (selected && !isLocked) ios.blue else tint,
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
                             text = tab.label,
                             style = MaterialTheme.typography.labelSmall,
                             fontSize = 10.sp,
+                            letterSpacing = 0.1.sp,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                             color = tint,
                             maxLines = 1,

@@ -64,6 +64,11 @@ import com.example.ui.components.IosCapsuleSwitch
 import com.example.ui.components.IosGroupedSection
 import com.example.ui.components.IosHairlineDivider
 import com.example.ui.components.IosIconBadge
+import com.example.ui.components.LuxuryAmbientBackground
+import com.example.ui.components.LuxuryPrimaryButton
+import com.example.ui.components.LuxuryScreenHeader
+import com.example.ui.components.LuxurySecondaryButton
+import com.example.ui.components.NameDropBrandMark
 import com.example.ui.components.PhoneTapIllustration
 import com.example.ui.theme.IosIndigo
 import com.example.ui.theme.LocalIosColors
@@ -106,40 +111,38 @@ fun NameDropShareScreen(
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ios.background),
-        contentAlignment = Alignment.TopCenter
-    ) {
+    LuxuryAmbientBackground {
         Column(
             modifier = Modifier
                 .widthIn(max = 600.dp)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(contentPadding)
-                .padding(horizontal = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            Text(
-                text = "NameDrop Share",
-                style = MaterialTheme.typography.displayLarge,
-                color = ios.labelPrimary
+            LuxuryScreenHeader(
+                title = "Veylora Share",
+                eyebrow = "Drop Engine • High-Speed Media",
+                trailingBadge = if (isShareEnabled) "ARMED" else "OFF",
+                leadingContent = {
+                    NameDropBrandMark(size = 46.dp, showHalo = false)
+                }
             )
 
             Text(
-                text = "NameDrop Share stays ready in the background for photos and videos from Gallery or apps. Requires receiver Accept before transferring.",
+                text = "Veylora Share stays ready in the background for photos and videos from Gallery or apps. Requires receiver Accept before transferring.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = ios.labelSecondary
             )
 
             IosGroupedSection(header = "Background Readiness") {
                 Column(
-                    modifier = Modifier.padding(16.dp),
+                    modifier = Modifier.padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     PhoneTapIllustration()
                     Row(
@@ -153,7 +156,7 @@ fun NameDropShareScreen(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "NameDrop Share Ready",
+                                text = "Veylora Share Ready",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = ios.labelPrimary
                             )
@@ -182,69 +185,48 @@ fun NameDropShareScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Button(
-                        onClick = onStartReceiveListening,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 54.dp)
-                            .testTag("receive_nearby_photo_button"),
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (bleState.isReceiveListening) ios.green else ios.card,
-                            contentColor = if (bleState.isReceiveListening) Color.White else ios.labelPrimary
+                    if (bleState.isReceiveListening) {
+                        LuxuryPrimaryButton(
+                            text = "Listening...",
+                            icon = Icons.Rounded.Download,
+                            onClick = onStartReceiveListening,
+                            accentStart = ios.green,
+                            accentEnd = Color(0xFF12B76A),
+                            testTag = "receive_nearby_photo_button",
+                            modifier = Modifier.weight(1f)
                         )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Download,
-                            contentDescription = null,
-                            tint = if (bleState.isReceiveListening) Color.White else ios.blue,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (bleState.isReceiveListening) "Listening..." else "Receive",
-                            fontWeight = FontWeight.SemiBold
+                    } else {
+                        LuxurySecondaryButton(
+                            text = "Receive",
+                            icon = Icons.Rounded.Download,
+                            onClick = onStartReceiveListening,
+                            testTag = "receive_nearby_photo_button",
+                            modifier = Modifier.weight(1f)
                         )
                     }
 
-                    Button(
+                    LuxuryPrimaryButton(
+                        text = "Photo / Video",
+                        icon = Icons.Rounded.PhotoLibrary,
                         onClick = {
                             if (!isShareEnabled) onEnableShareQuietly()
                             mediaPicker.launch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
                             )
                         },
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 54.dp)
-                            .testTag("pick_photo_to_share_button"),
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = ios.blue,
-                            contentColor = Color.White
-                        )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.PhotoLibrary,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Photo / Video", fontWeight = FontWeight.SemiBold)
-                    }
+                        testTag = "pick_photo_to_share_button",
+                        modifier = Modifier.weight(1f)
+                    )
                 }
 
                 // Active Receive Listening Card ("Waiting for nearby device...")
                 AnimatedVisibility(visible = bleState.isReceiveListening) {
-                    Surface(
-                        shape = RoundedCornerShape(24.dp),
-                        color = ios.card,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("receive_waiting_card")
-                    ) {
+                    IosGroupedSection {
                         Row(
-                            modifier = Modifier.padding(18.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(18.dp)
+                                .testTag("receive_waiting_card"),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
@@ -344,67 +326,39 @@ fun NameDropShareScreen(
                                 transferState.phase == TransferPhase.SWEEPING ||
                                 transferState.phase == TransferPhase.TRANSFERRING
 
-                            Button(
-                                onClick = onStartSingleShare,
+                            LuxuryPrimaryButton(
+                                text = when {
+                                    transferState.phase == TransferPhase.WAITING_ACCEPTANCE -> "Waiting Accept..."
+                                    transferState.phase == TransferPhase.HOLD_TO_SHARE -> "Hold Phones Together..."
+                                    isShareBusy -> "Sharing..."
+                                    isSelectedVideo -> "Share Video Nearby"
+                                    else -> "Share Photo Nearby"
+                                },
+                                icon = Icons.Rounded.Send,
                                 enabled = !isShareBusy,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 52.dp)
-                                    .testTag("start_single_photo_share_button"),
-                                shape = CircleShape,
-                                colors = ButtonDefaults.buttonColors(containerColor = ios.blue)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Send,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = when {
-                                        transferState.phase == TransferPhase.WAITING_ACCEPTANCE -> "Waiting Accept..."
-                                        transferState.phase == TransferPhase.HOLD_TO_SHARE -> "Hold Phones Together..."
-                                        isShareBusy -> "Sharing..."
-                                        isSelectedVideo -> "Share Video Nearby"
-                                        else -> "Share Photo Nearby"
-                                    },
-                                    color = Color.White,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
+                                onClick = onStartSingleShare,
+                                testTag = "start_single_photo_share_button"
+                            )
 
                             IosHairlineDivider()
 
-                            Button(
-                                onClick = onStartGroupShare,
-                                enabled = !isShareBusy,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 52.dp)
-                                    .testTag("start_group_photo_share_button"),
-                                shape = CircleShape,
-                                colors = ButtonDefaults.buttonColors(containerColor = IosIndigo)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Groups,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = if (isShareBusy && transferState.isGroupShare) {
-                                        if (transferState.phase == TransferPhase.WAITING_ACCEPTANCE) {
-                                            "Waiting for Group Accept..."
-                                        } else {
-                                            "Sharing with Group..."
-                                        }
+                            LuxuryPrimaryButton(
+                                text = if (isShareBusy && transferState.isGroupShare) {
+                                    if (transferState.phase == TransferPhase.WAITING_ACCEPTANCE) {
+                                        "Waiting for Group Accept..."
                                     } else {
-                                        "Start Step-by-Step Group Share"
-                                    },
-                                    color = Color.White,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
+                                        "Sharing with Group..."
+                                    }
+                                } else {
+                                    "Start Step-by-Step Group Share"
+                                },
+                                icon = Icons.Rounded.Groups,
+                                enabled = !isShareBusy,
+                                accentStart = IosIndigo,
+                                accentEnd = Color(0xFF4338CA),
+                                onClick = onStartGroupShare,
+                                testTag = "start_group_photo_share_button"
+                            )
                         }
                     }
                 }
@@ -412,15 +366,12 @@ fun NameDropShareScreen(
 
             // Transfer status & completion card
             AnimatedVisibility(visible = transferState.phase != TransferPhase.IDLE && !bleState.isReceiveListening) {
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = ios.card,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("transfer_status_card")
-                ) {
+                IosGroupedSection {
                     Column(
-                        modifier = Modifier.padding(20.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp)
+                            .testTag("transfer_status_card"),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -455,6 +406,24 @@ fun NameDropShareScreen(
                             style = MaterialTheme.typography.titleMedium,
                             color = ios.labelPrimary
                         )
+
+                        if (transferState.phase == TransferPhase.HOLD_TO_SHARE ||
+                            transferState.phase == TransferPhase.WAITING_NEARBY
+                        ) {
+                            val telemetryLine = when {
+                                bleState.isMatchedPeerReady && bleState.nearestDeviceName != null ->
+                                    "Locked onto ${bleState.nearestDeviceName} (${bleState.smoothedRssi ?: bleState.nearestRssi} dBm)..."
+                                bleState.nearestDeviceName != null ->
+                                    "Nearby: ${bleState.nearestDeviceName} (${bleState.smoothedRssi ?: bleState.nearestRssi ?: "--"} dBm) — bring closer (target ${bleState.rssiThreshold} dBm)"
+                                else ->
+                                    "BLE scanning & advertising active • Keep the other phone unlocked nearby"
+                            }
+                            Text(
+                                text = telemetryLine,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = ios.labelSecondary
+                            )
+                        }
 
                         if (transferState.phase == TransferPhase.TRANSFERRING) {
                             LinearProgressIndicator(
@@ -495,7 +464,7 @@ fun NameDropShareScreen(
                                     .heightIn(min = 48.dp)
                                     .testTag("photo_transfer_done_button"),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (transferState.phase == TransferPhase.SAVED) ios.blue else ios.background,
+                                    containerColor = if (transferState.phase == TransferPhase.SAVED) ios.blue else ios.secondaryFill,
                                     contentColor = if (transferState.phase == TransferPhase.SAVED) Color.White else ios.labelPrimary
                                 )
                             ) {
@@ -511,7 +480,7 @@ fun NameDropShareScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(104.dp))
+            Spacer(modifier = Modifier.height(120.dp))
         }
     }
 }

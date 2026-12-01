@@ -47,7 +47,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -66,9 +65,12 @@ import com.example.ui.components.GeminiIntelligenceSection
 import com.example.ui.components.IosActionRow
 import com.example.ui.components.IosGroupedSection
 import com.example.ui.components.IosHairlineDivider
+import com.example.ui.components.LuxuryAmbientBackground
+import com.example.ui.components.LuxuryScreenHeader
 import com.example.ui.theme.IosIndigo
 import com.example.ui.theme.IosOrange
 import com.example.ui.theme.LocalIosColors
+import com.example.ui.theme.MonoFontFamily
 import kotlin.math.roundToInt
 
 @Composable
@@ -107,33 +109,29 @@ fun SettingsScreen(
     }
 
     val activeGlowColor = when (activeGlowTheme) {
+        GlowThemeStyle.WHITE_PINK_BLUE -> Color(0xFFFF6EC7)
         GlowThemeStyle.RED_EDGE -> ios.red
         GlowThemeStyle.GREEN_GLOW -> ios.green
         GlowThemeStyle.PURPLE_SURROUNDED -> Color(0xFFAF52DE)
         GlowThemeStyle.NONE -> ios.blue
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ios.background),
-        contentAlignment = Alignment.TopCenter
-    ) {
+    LuxuryAmbientBackground {
         Column(
             modifier = Modifier
                 .widthIn(max = 600.dp)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(contentPadding)
-                .padding(horizontal = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            Text(
-                text = "Settings",
-                style = MaterialTheme.typography.displayLarge,
-                color = ios.labelPrimary
+            LuxuryScreenHeader(
+                title = "Settings",
+                eyebrow = "Engine & Diagnostics",
+                trailingBadge = versionLabel
             )
 
             IosGroupedSection(
@@ -217,12 +215,12 @@ fun SettingsScreen(
             }
 
             IosGroupedSection(
-                header = "Local Date Glow Schedule & Preview",
-                footer = "Offline device date schedule: Nov 25 = Red Glow • Nov 26 = Green Glow • Nov 27 = Purple Surrounded Glow."
+                header = "Animation Color & Glow Schedule",
+                footer = "White • Pink • Blue stays active permanently by default, or preview seasonal date glows below."
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -277,7 +275,7 @@ fun SettingsScreen(
 
             IosGroupedSection(
                 header = "BLE Proximity Sensitivity",
-                footer = "Recommended: -38 to -48 dBm for touching phones. Slide left (-60 dBm) for thick phone cases."
+                footer = "Recommended: -38 to -45 dBm (default -42 dBm) so phones only trigger when brought close together. Slide left (-55 dBm) for thick cases."
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -294,6 +292,7 @@ fun SettingsScreen(
                         )
                         Text(
                             text = "$rssiThreshold dBm",
+                            fontFamily = MonoFontFamily,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = ios.blue
@@ -375,7 +374,7 @@ fun SettingsScreen(
 
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = ios.background,
+                        color = ios.backgroundElevated,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -393,7 +392,7 @@ fun SettingsScreen(
                                 recent.forEach { entry ->
                                     Text(
                                         text = "[${entry.timestamp}] ${entry.tag}: ${entry.message}",
-                                        fontFamily = FontFamily.Monospace,
+                                        fontFamily = MonoFontFamily,
                                         fontSize = 11.sp,
                                         color = if (entry.level == "ERROR") ios.red else ios.labelSecondary
                                     )
@@ -404,7 +403,7 @@ fun SettingsScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(104.dp))
+            Spacer(modifier = Modifier.height(120.dp))
         }
     }
 }

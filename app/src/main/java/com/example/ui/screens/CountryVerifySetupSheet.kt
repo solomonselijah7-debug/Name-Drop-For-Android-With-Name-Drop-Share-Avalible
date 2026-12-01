@@ -55,6 +55,8 @@ import com.example.model.ContactCard
 import com.example.model.CountryProfile
 import com.example.ui.components.ContactPosterCard
 import com.example.ui.components.IosGroupedSection
+import com.example.ui.components.LuxuryAmbientBackground
+import com.example.ui.components.LuxuryPrimaryButton
 import com.example.ui.theme.LocalIosColors
 
 @Composable
@@ -88,13 +90,10 @@ fun CountryVerifySetupSheet(
         phoneNumber = phoneNumber.ifBlank { "${countryProfile.dialPrefix} 000 0000" }
     )
 
-    Box(
+    LuxuryAmbientBackground(
         modifier = Modifier
-            .fillMaxSize()
-            .background(ios.background)
             .statusBarsPadding()
-            .navigationBarsPadding(),
-        contentAlignment = Alignment.TopCenter
+            .navigationBarsPadding()
     ) {
         Column(
             modifier = Modifier
@@ -120,12 +119,12 @@ fun CountryVerifySetupSheet(
                 }
                 Column {
                     Text(
-                        text = "STEP 2 OF 2 • COUNTRY & CONTACT CARD",
+                        text = "STEP 2 OF 2 • COUNTRY & AURA CARD",
                         style = MaterialTheme.typography.labelSmall,
                         color = ios.blue
                     )
                     Text(
-                        text = "Set Up Your Contact",
+                        text = "Set Up Your Aura Card",
                         style = MaterialTheme.typography.headlineLarge,
                         color = ios.labelPrimary
                     )
@@ -259,9 +258,9 @@ fun CountryVerifySetupSheet(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = if (pickedPhotoUri != null || initialCard.photoPath != null) {
-                                "Change Contact Card Photo"
+                                "Change Aura Card Photo"
                             } else {
-                                "Upload Contact Card Photo"
+                                "Upload Aura Card Photo"
                             },
                             color = ios.blue,
                             fontWeight = FontWeight.SemiBold
@@ -270,16 +269,16 @@ fun CountryVerifySetupSheet(
                 }
             }
 
-            // Live Contact Poster Preview
+            // Live Aura Poster Preview
             Text(
-                text = "LIVE CONTACT POSTER PREVIEW",
+                text = "LIVE AURA CARD PREVIEW",
                 style = MaterialTheme.typography.labelSmall,
                 color = ios.labelSecondary,
                 modifier = Modifier.padding(start = 12.dp)
             )
             ContactPosterCard(
                 contact = previewCard,
-                headerLabel = "Share Your Contact",
+                headerLabel = "Aura Card",
                 onPortraitClick = {
                     photoPickerLauncher.launch(
                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -287,21 +286,12 @@ fun CountryVerifySetupSheet(
                 }
             )
 
-            Button(
-                onClick = { onSaveContactSetup(displayName, phoneNumber, pickedPhotoUri) },
+            LuxuryPrimaryButton(
+                text = "Put on My Aura Card",
                 enabled = displayName.isNotBlank() && phoneNumber.isNotBlank(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 54.dp)
-                    .testTag("put_on_contact_card_button"),
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = ios.blue,
-                    contentColor = Color.White
-                )
-            ) {
-                Text("Put on My Contact Card", fontWeight = FontWeight.SemiBold)
-            }
+                onClick = { onSaveContactSetup(displayName, phoneNumber, pickedPhotoUri) },
+                testTag = "put_on_contact_card_button"
+            )
 
             Spacer(modifier = Modifier.height(16.dp))
         }

@@ -133,7 +133,7 @@ fun ContactCustomizerSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(ios.card)
+                    .background(ios.cardBottom)
                     .padding(top = 8.dp, bottom = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -175,8 +175,8 @@ fun ContactCustomizerSheet(
                 modifier = Modifier
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp)
+                    .padding(horizontal = 22.dp, vertical = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(22.dp)
             ) {
                 ContactPosterCard(
                     contact = draft,
@@ -235,7 +235,7 @@ fun ContactCustomizerSheet(
 
                 IosGroupedSection(
                     header = "Full-Screen Background Profile",
-                    footer = "Covers the entire Name Drop screen edge-to-edge when exchanging contacts."
+                    footer = "Covers the entire Veylora screen edge-to-edge when exchanging Aura Cards."
                 ) {
                     Row(
                         modifier = Modifier

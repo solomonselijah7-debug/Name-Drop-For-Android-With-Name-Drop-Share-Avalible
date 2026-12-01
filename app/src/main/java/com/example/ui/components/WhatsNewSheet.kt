@@ -64,8 +64,8 @@ fun WhatsNewModalSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = ios.card,
-        shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
+        containerColor = ios.cardBottom,
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
     ) {
         Box(
             modifier = Modifier.fillMaxWidth(),
@@ -88,7 +88,8 @@ fun WhatsNewModalSheet(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = ios.blue.copy(alpha = 0.14f)
+                        color = ios.blue.copy(alpha = 0.16f),
+                        modifier = Modifier.border(0.75.dp, ios.blue.copy(alpha = 0.35f), CircleShape)
                     ) {
                         Text(
                             text = if (isNewInstallOrUpdate) {
@@ -117,35 +118,14 @@ fun WhatsNewModalSheet(
                     }
                 }
 
-                Box(
-                    modifier = Modifier
-                        .size(72.dp)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(
-                                    ios.blue,
-                                    IosIndigo
-                                )
-                            )
-                        )
-                        .border(1.5.dp, Color.White.copy(alpha = 0.35f), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.AutoAwesome,
-                        contentDescription = "Name Drop Updates",
-                        tint = Color.White,
-                        modifier = Modifier.size(34.dp)
-                    )
-                }
+                NameDropBrandMark(size = 80.dp, showHalo = true)
 
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = "What's New in Name Drop",
+                        text = "What's New in Veylora",
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold,
                         color = ios.labelPrimary,
@@ -174,24 +154,11 @@ fun WhatsNewModalSheet(
 
                 Spacer(modifier = Modifier.height(4.dp))
 
-                Button(
+                LuxuryPrimaryButton(
+                    text = "Continue",
                     onClick = onDismiss,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 52.dp)
-                        .testTag("whats_new_continue_button"),
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = ios.blue,
-                        contentColor = Color.White
-                    )
-                ) {
-                    Text(
-                        text = "Continue",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
+                    testTag = "whats_new_continue_button"
+                )
 
                 Spacer(modifier = Modifier.height(14.dp))
             }
@@ -211,8 +178,10 @@ private fun WhatsNewFeatureRow(item: WhatsNewFeatureItem) {
 
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = ios.background,
-        modifier = Modifier.fillMaxWidth()
+        color = ios.backgroundElevated,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(0.75.dp, ios.specularBottom, RoundedCornerShape(18.dp))
     ) {
         Row(
             modifier = Modifier

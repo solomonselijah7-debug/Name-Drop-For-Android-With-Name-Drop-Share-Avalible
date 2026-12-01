@@ -27,6 +27,8 @@ import androidx.compose.ui.unit.dp
 import com.example.ui.components.IosActionRow
 import com.example.ui.components.IosGroupedSection
 import com.example.ui.components.IosHairlineDivider
+import com.example.ui.components.LuxuryAmbientBackground
+import com.example.ui.components.LuxuryScreenHeader
 import com.example.ui.theme.IosIndigo
 import com.example.ui.theme.IosOrange
 import com.example.ui.theme.LocalIosColors
@@ -38,31 +40,25 @@ fun TutorialScreen(
 ) {
     val ios = LocalIosColors.current
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ios.background),
-        contentAlignment = Alignment.TopCenter
-    ) {
+    LuxuryAmbientBackground {
         Column(
             modifier = Modifier
                 .widthIn(max = 600.dp)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(contentPadding)
-                .padding(horizontal = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            Text(
-                text = "Tutorial",
-                style = MaterialTheme.typography.displayLarge,
-                color = ios.labelPrimary
+            LuxuryScreenHeader(
+                title = "Field Guide",
+                eyebrow = "Drop Core • Setup & EMUI"
             )
 
             Text(
-                text = "Step-by-step guide to reliable Bluetooth Low Energy Name Drops and Huawei EMUI background setup.",
+                text = "Step-by-step guide to reliable Bluetooth Low Energy Veylora drops and Huawei EMUI background setup.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = ios.labelSecondary
             )
@@ -107,11 +103,11 @@ fun TutorialScreen(
 
             IosGroupedSection(
                 header = "Huawei Mate 20 Lite & EMUI Guide",
-                footer = "If your phone blocks background popups or Display Over Other Apps is off, keep Name Drop open on screen during drops."
+                footer = "If your phone blocks background popups or Display Over Other Apps is off, keep Veylora open on screen during drops."
             ) {
                 IosActionRow(
                     title = "App Launch → Manage Manually",
-                    subtitle = "Settings → Apps → App launch → Name Drop → Toggle OFF Automatic, enable Auto-launch, Secondary launch & Run in background.",
+                    subtitle = "Settings → Apps → App launch → Veylora → Toggle OFF Automatic, enable Auto-launch, Secondary launch & Run in background.",
                     icon = Icons.Rounded.BatteryChargingFull,
                     badgeColor = IosOrange,
                     onClick = onOpenPermissionsGate
@@ -119,14 +115,14 @@ fun TutorialScreen(
                 IosHairlineDivider()
                 IosActionRow(
                     title = "Close & Reopen After Setup",
-                    subtitle = "After granting Background Location ('Allow all the time') and Display Over Other Apps, swipe Name Drop closed and reopen it once.",
+                    subtitle = "After granting Background Location ('Allow all the time') and Display Over Other Apps, swipe Veylora closed and reopen it once.",
                     icon = Icons.Rounded.PhoneAndroid,
                     badgeColor = ios.red,
                     onClick = onOpenPermissionsGate
                 )
             }
 
-            Spacer(modifier = Modifier.height(104.dp))
+            Spacer(modifier = Modifier.height(120.dp))
         }
     }
 }

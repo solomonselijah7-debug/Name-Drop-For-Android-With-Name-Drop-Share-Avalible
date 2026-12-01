@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Name Drop"
+rootProject.name = "Drop"
 
 include(":app")

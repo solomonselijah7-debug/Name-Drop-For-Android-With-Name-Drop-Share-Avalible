@@ -17,6 +17,10 @@ object BleChunkProtocol {
     const val TYPE_TRANSFER_REQUEST = 7
     const val TYPE_TRANSFER_RESPONSE = 8
     const val TYPE_TRANSFER_ACK = 9
+    const val TYPE_CONTACT_PULL_REQUEST = 10
+
+    private const val MAX_HEADER_BYTES = 64 * 1024
+    private const val MAX_BINARY_BYTES = 16 * 1024 * 1024
 
     data class DecodedPayload(
         val type: Int,
@@ -43,7 +47,9 @@ object BleChunkProtocol {
         val buf = ByteBuffer.wrap(raw, 0, 8)
         val headerLen = buf.int
         val binaryLen = buf.int
-        if (headerLen <= 0 || binaryLen < 0) return null
+        if (headerLen <= 0 || headerLen > MAX_HEADER_BYTES || binaryLen < 0 || binaryLen > MAX_BINARY_BYTES) {
+            return null
+        }
         return 8 + headerLen + binaryLen
     }
 
@@ -180,6 +186,19 @@ object BleChunkProtocol {
                 put("socketHost", socketHost)
                 put("socketPort", socketPort)
             }
+        }.toString().toByteArray(Charsets.UTF_8)
+
+        return ByteBuffer.allocate(8 + header.size)
+            .putInt(header.size)
+            .putInt(0)
+            .put(header)
+            .array()
+    }
+
+    fun encodeContactPullRequest(requesterName: String): ByteArray {
+        val header = JSONObject().apply {
+            put("type", TYPE_CONTACT_PULL_REQUEST)
+            put("senderName", requesterName)
         }.toString().toByteArray(Charsets.UTF_8)
 
         return ByteBuffer.allocate(8 + header.size)
@@ -348,6 +367,13 @@ object BleChunkProtocol {
                         senderName = json.optString("senderName", "Nearby Phone"),
                         ackSuccess = json.optBoolean("ackSuccess", false),
                         responseReason = json.optString("reason", "").takeIf { it.isNotBlank() }
+                    )
+                }
+
+                TYPE_CONTACT_PULL_REQUEST -> {
+                    DecodedPayload(
+                        type = type,
+                        senderName = json.optString("senderName", "Nearby Phone")
                     )
                 }
 

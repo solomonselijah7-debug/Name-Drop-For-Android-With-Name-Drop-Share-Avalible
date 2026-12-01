@@ -24,23 +24,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.components.IosGroupedSection
+import com.example.ui.components.LuxuryAmbientBackground
 import com.example.ui.theme.LocalIosColors
 
 @Composable
 fun Android8UnsupportedScreen() {
     val ios = LocalIosColors.current
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ios.background)
-            .padding(24.dp),
+    LuxuryAmbientBackground(
+        modifier = Modifier.padding(24.dp),
         contentAlignment = Alignment.Center
     ) {
-        Surface(
-            modifier = Modifier.widthIn(max = 460.dp),
-            shape = RoundedCornerShape(28.dp),
-            color = ios.card
-        ) {
+        IosGroupedSection(modifier = Modifier.widthIn(max = 460.dp)) {
             Column(
                 modifier = Modifier.padding(28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
